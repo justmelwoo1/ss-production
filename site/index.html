@@ -1,36 +1,201 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="shopify-api-key" content="576f686a2dadcfa15db29adb62134dd7" />
-  <script src="https://cdn.shopify.com/shopifycloud/app-bridge.js"></script>
-  <script src="https://cdn.shopify.com/shopifycloud/polaris.js"></script>
-  <title>S&amp;S Production</title>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="shopify-api-key" content="576f686a2dadcfa15db29adb62134dd7" />
+<script src="https://cdn.shopify.com/shopifycloud/app-bridge.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<title>S&amp;S Production</title>
+<style>
+  :root { --ink:#141414; --muted:#666; --line:#f1f1f1; --blush:#F3ABB4; --dusty:#F0CBC9; --ruby:#BF4357; --soft:#faf6f6; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#fff; color:var(--ink); font-family:Montserrat, system-ui, sans-serif; }
+  button, input, select { font-family:inherit; }
+  .wrap { max-width:1320px; margin:0 auto; padding:32px 40px 56px; }
+  .eyebrow { font-size:12px; font-weight:600; letter-spacing:.18em; text-transform:uppercase; color:var(--ruby); }
+  h1 { margin:6px 0 0; font-size:34px; font-weight:800; letter-spacing:-.01em; }
+  .top { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+  .preview { font-size:12px; font-weight:600; background:var(--soft); color:#7a5a60; padding:8px 12px; }
+  nav { display:flex; gap:4px; margin-top:22px; border-bottom:1px solid #eee; flex-wrap:wrap; }
+  nav button { border:0; background:none; padding:12px 18px; font-size:14px; font-weight:500; color:#666; border-bottom:3px solid transparent; cursor:pointer; }
+  nav button[aria-selected="true"] { font-weight:700; color:var(--ink); border-bottom-color:var(--blush); }
+  nav .n { font-size:12px; color:#888; margin-left:4px; }
+  .tools { display:flex; gap:12px; align-items:center; margin-top:18px; flex-wrap:wrap; }
+  .search { flex:1 1 280px; display:flex; align-items:center; gap:8px; border:1px solid #ddd; padding:0 14px; height:44px; color:#777; }
+  .search input { border:0; outline:0; flex:1; font-size:14px; height:40px; }
+  select { height:44px; padding:0 12px; border:1px solid #ddd; background:#fff; font-size:14px; }
+  .head, .row { display:grid; grid-template-columns: 1fr 100px 90px 120px 90px; align-items:center; column-gap:16px; padding:12px 16px; }
+  .head { margin-top:18px; padding-bottom:10px; font-size:11px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:#777; border-bottom:1px solid #eee; }
+  .r { text-align:right; } .c { text-align:center; }
+  .group { margin-top:16px; padding:10px 16px; background:var(--soft); font-size:12px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:#7a5a60; }
+  .row { border-bottom:1px solid var(--line); box-shadow: inset 4px 0 0 var(--dusty); cursor:pointer; }
+  .row.urgent { box-shadow: inset 4px 0 0 var(--ruby); }
+  .row:hover { background:#fdfafa; }
+  .row.open { background:#fdf7f7; border-bottom:0; }
+  .prod { display:flex; gap:14px; align-items:center; min-width:0; }
+  .thumb { width:48px; height:48px; flex:none; background:#f6eeee; object-fit:cover; }
+  .name { font-size:14px; font-weight:600; }
+  .meta { font-size:12px; color:var(--muted); margin-top:3px; display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .chip { display:inline-flex; align-items:center; padding:2px 8px; font-size:11px; font-weight:700; background:#f4f4f4; color:#444; }
+  .chip.urgent { background:var(--ruby); color:#fff; } .chip.high { background:var(--dusty); color:#7a2333; }
+  .chip.flag { background:#fff; border:1px solid var(--ruby); color:var(--ruby); }
+  .num { font-size:15px; } .zero { color:var(--ruby); font-weight:700; }
+  .make { display:inline-block; min-width:56px; padding:8px 0; border:1px solid var(--ink); font-weight:700; text-align:center; }
+  .sub { font-size:11px; color:var(--muted); margin-top:4px; }
+  .detail { padding:4px 16px 18px 78px; background:#fdf7f7; border-bottom:1px solid var(--line); box-shadow: inset 4px 0 0 var(--dusty); display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:18px; font-size:13px; }
+  .detail .k { font-size:11px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:#777; }
+  .detail .v { font-size:18px; font-weight:800; margin-top:4px; }
+  .detail .s { color:var(--muted); margin-top:2px; }
+  .empty, .status { padding:40px 16px; color:var(--muted); font-size:14px; }
+  @media (max-width: 760px) { .head { display:none; } .row { grid-template-columns: 1fr 70px 70px; } .row .hide-sm { display:none; } .wrap { padding:20px 16px; } }
+</style>
 </head>
 <body>
-  <s-page heading="S&amp;S Production">
-    <s-section heading="Setup check">
-      <s-paragraph>This is the first test page for the new S&amp;S Production app. Nothing here changes the store.</s-paragraph>
-      <s-paragraph id="status">Checking the connection to Shopify…</s-paragraph>
-    </s-section>
-  </s-page>
-  <script>
-    (async () => {
-      const status = document.getElementById('status');
-      try {
-        const res = await fetch('shopify:admin/api/graphql.json', {
-          method: 'POST',
-          body: JSON.stringify({ query: '{ shop { name } }' }),
-        });
-        const data = await res.json();
-        status.textContent = data?.data?.shop?.name
-          ? `Connected to ${data.data.shop.name}. Setup is working.`
-          : `Page loaded, but no store data yet: ${JSON.stringify(data).slice(0, 200)}`;
-      } catch (err) {
-        status.textContent = `Page loaded, but the store connection isn't set up yet (${err.message}).`;
-      }
-    })();
-  </script>
+<div class="wrap">
+  <div class="top">
+    <div><div class="eyebrow">S&amp;S Production</div><h1 id="title">Make list</h1></div>
+    <div class="preview">Read-only preview: the team keeps working in the Manufacturing Planner</div>
+  </div>
+  <nav id="tabs" role="tablist" aria-label="Stages"></nav>
+  <div class="tools">
+    <label class="search"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" placeholder="Search this list" aria-label="Search this list" /></label>
+    <select id="cat" aria-label="Category"><option value="">All categories</option></select>
+    <select id="sort" aria-label="Sort">
+      <option value="risk">Sort: Most $ at risk</option>
+      <option value="sold">Sort: Most sold 7 days</option>
+      <option value="avail">Sort: Lowest available</option>
+      <option value="name">Sort: A to Z</option>
+    </select>
+  </div>
+  <div class="head"><span>Product</span><span class="r">Available</span><span class="r">Sold 7d</span><span class="r">At risk / day</span><span class="c">Make</span></div>
+  <div id="list"><div class="status">Loading the make list…</div></div>
+</div>
+<script>
+const TABS = [
+  ['make','Make list'], ['prep','Prep table'], ['prod','Production'], ['done','Recently made'], ['flag','Flagged']
+];
+const PRI = { Urgent:0, High:1, Medium:2, Low:3 };
+let lines = [], images = {}, tab = 'make', openId = null;
+
+async function gql(query, variables) {
+  const res = await fetch('shopify:admin/api/graphql.json', { method:'POST', body: JSON.stringify({ query, variables }) });
+  const j = await res.json();
+  if (j.errors) throw new Error(JSON.stringify(j.errors).slice(0, 300));
+  return j.data;
+}
+
+function stageOf(f) {
+  if (f.finished_on) return 'done';
+  if (f.on_table === 'true' && f.stock_added === 'true') return 'prod';
+  if (f.on_table === 'true') return 'prep';
+  return 'make';
+}
+
+async function load() {
+  let after = null, out = [];
+  do {
+    const d = await gql(`query($after:String){ metaobjects(type:"sidekick_manufacturing_sheet_item", first:250, after:$after){ pageInfo{ hasNextPage endCursor } nodes{ id fields{ key value } } } }`, { after });
+    for (const n of d.metaobjects.nodes) {
+      const f = {}; n.fields.forEach(x => f[x.key] = x.value);
+      f.id = n.id; f.stage = stageOf(f);
+      out.push(f);
+    }
+    after = d.metaobjects.pageInfo.hasNextPage ? d.metaobjects.pageInfo.endCursor : null;
+  } while (after);
+  lines = out;
+  const cats = [...new Set(lines.map(l => l.product_type).filter(Boolean))].sort();
+  document.getElementById('cat').innerHTML = '<option value="">All categories</option>' + cats.map(c => `<option>${esc(c)}</option>`).join('');
+  render();
+  loadImages();
+}
+
+async function loadImages() {
+  const ids = [...new Set(lines.map(l => l.variant).filter(Boolean))];
+  for (let i = 0; i < ids.length; i += 100) {
+    try {
+      const d = await gql(`query($ids:[ID!]!){ nodes(ids:$ids){ ... on ProductVariant { id image { url(transform:{maxWidth:96}) } product { featuredMedia { preview { image { url(transform:{maxWidth:96}) } } } } } } }`, { ids: ids.slice(i, i + 100) });
+      d.nodes.forEach(n => { if (n) images[n.id] = n.image?.url || n.product?.featuredMedia?.preview?.image?.url || ''; });
+      render();
+    } catch (e) { console.warn(e); }
+  }
+}
+
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const num = v => (v === null || v === undefined || v === '') ? null : Number(v);
+const money = v => num(v) === null ? '–' : '$' + Number(v).toFixed(2);
+function shortTitle(t) { return String(t || '').replace(/^Stainless Steel Earring Studs - /, '').replace(/^Stainless Steel /, ''); }
+
+function inTab(l, t) { return t === 'flag' ? !!l.flag && l.stage !== 'done' : l.stage === t; }
+
+function render() {
+  const q = document.getElementById('q').value.trim().toLowerCase();
+  const cat = document.getElementById('cat').value;
+  const sort = document.getElementById('sort').value;
+  document.getElementById('tabs').innerHTML = TABS.map(([k, label]) =>
+    `<button role="tab" aria-selected="${k === tab}" data-tab="${k}">${label}<span class="n">${lines.filter(l => inTab(l, k)).length}</span></button>`).join('');
+  document.getElementById('title').textContent = TABS.find(t => t[0] === tab)[1];
+  let rows = lines.filter(l => inTab(l, tab))
+    .filter(l => !cat || l.product_type === cat)
+    .filter(l => !q || [l.product_title, l.variant_title, l.sku].join(' ').toLowerCase().includes(q));
+  const by = {
+    risk: (a, b) => (num(b.risk_per_day) || 0) - (num(a.risk_per_day) || 0),
+    sold: (a, b) => (num(b.sold_7d) || 0) - (num(a.sold_7d) || 0),
+    avail: (a, b) => (num(a.available) ?? 9999) - (num(b.available) ?? 9999),
+    name: (a, b) => String(a.product_title).localeCompare(String(b.product_title)),
+  }[sort];
+  rows.sort((a, b) => (sort === 'name' ? 0 : (PRI[a.priority] ?? 4) - (PRI[b.priority] ?? 4)) || by(a, b));
+  const groups = {};
+  rows.forEach(l => (groups[l.product_type || 'Other'] ||= []).push(l));
+  const order = Object.keys(groups).sort((a, b) => {
+    const top = g => Math.min(...groups[g].map(l => PRI[l.priority] ?? 4));
+    return top(a) - top(b) || a.localeCompare(b);
+  });
+  const el = document.getElementById('list');
+  if (!rows.length) { el.innerHTML = '<div class="empty">Nothing here right now.</div>'; return; }
+  el.innerHTML = order.map(g => `<div class="group">${esc(g)} · ${groups[g].length}</div>` + groups[g].map(rowHtml).join('')).join('');
+}
+
+function rowHtml(l) {
+  const av = num(l.available), open = openId === l.id;
+  const pri = l.priority || '';
+  const chips = [
+    pri ? `<span class="chip ${pri === 'Urgent' ? 'urgent' : pri === 'High' ? 'high' : ''}">${esc(pri)}</span>` : '',
+    l.flag ? `<span class="chip flag">Flagged: ${esc(l.flag)}</span>` : '',
+    l.notes ? `<span class="chip">Note</span>` : '',
+    l.pulled_by && l.pulled_by !== '-' && l.stage !== 'make' ? `<span class="chip">Pulled ${esc(l.pulled_by)}</span>` : '',
+  ].join(' ');
+  const img = images[l.variant] ? `<img class="thumb" src="${esc(images[l.variant])}" alt="">` : `<div class="thumb" aria-hidden="true"></div>`;
+  const added = l.stock_added === 'true' && l.stock_added_note && l.stock_added_note !== '-' ? `<div class="sub">${esc(l.stock_added_note)}</div>` : '';
+  let html = `<div class="row ${pri === 'Urgent' ? 'urgent' : ''} ${open ? 'open' : ''}" data-id="${esc(l.id)}" tabindex="0" role="button" aria-expanded="${open}">
+    <div class="prod">${img}<div style="min-width:0"><div class="name">${esc(shortTitle(l.product_title))}</div>
+      <div class="meta">${esc(l.variant_title && l.variant_title !== 'Default Title' ? l.variant_title + ' · ' : '')}${esc(l.sku || '')} ${chips}</div></div></div>
+    <div class="r"><span class="num ${av === 0 ? 'zero' : ''}">${av ?? '–'}</span>${added}</div>
+    <div class="r num hide-sm">${num(l.sold_7d) ?? '–'}</div>
+    <div class="r num hide-sm" style="font-weight:600">${money(l.risk_per_day)}</div>
+    <div class="c"><span class="make">${num(l.make_quantity) ?? '–'}</span></div>
+  </div>`;
+  if (open) {
+    const w = num(l.sold_window), s7 = num(l.sold_7d);
+    html += `<div class="detail">
+      <div><div class="k">Sold last 56 days</div><div class="v">${w ?? '–'}</div><div class="s">${w !== null ? 'about ' + (w / 56).toFixed(1) + ' a day' : ''}</div></div>
+      <div><div class="k">Sold last 7 days</div><div class="v">${s7 ?? '–'}</div><div class="s">${s7 !== null ? 'about ' + (s7 / 7).toFixed(1) + ' a day' : ''}</div></div>
+      <div><div class="k">Added to list</div><div class="v">${esc(l.added_on || '–')}</div><div class="s">${l.pulled_by && l.pulled_by !== '-' ? 'Pulled ' + esc(l.pulled_by) : 'Not pulled yet'}</div></div>
+      ${l.flag ? `<div><div class="k">Flag</div><div class="v" style="font-size:14px">${esc(l.flag)}</div><div class="s">${esc(l.flag_note || '')} ${esc(l.flag_by || '')}</div></div>` : ''}
+      ${l.notes ? `<div style="grid-column:1/-1"><div class="k">Note</div><div class="s" style="color:#141414;font-size:14px">${esc(l.notes)}</div></div>` : ''}
+      ${l.finished_on ? `<div><div class="k">Finished</div><div class="s" style="color:#141414">${esc(l.finished_on)}</div></div>` : ''}
+    </div>`;
+  }
+  return html;
+}
+
+document.getElementById('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; openId = null; render(); } });
+document.getElementById('list').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) { openId = openId === r.dataset.id ? null : r.dataset.id; render(); } });
+document.getElementById('list').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('row')) { e.preventDefault(); e.target.click(); } });
+['q', 'cat', 'sort'].forEach(id => document.getElementById(id).addEventListener('input', render));
+
+load().catch(err => { document.getElementById('list').innerHTML = `<div class="status">Couldn't load the make list: ${esc(err.message)}</div>`; });
+</script>
 </body>
 </html>
