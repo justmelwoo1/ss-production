@@ -57,6 +57,9 @@
   .mainnav button[aria-current="page"] { background:var(--ink); border-color:var(--ink); color:#fff; }
   .greet { margin-top:22px; font-size:15px; color:#444; }
   .greet b { color:var(--ink); }
+  .greet { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; }
+  .greet .who { margin-left:auto; font-size:12px; color:var(--muted); display:flex; align-items:center; gap:8px; }
+  .greet .who select { height:34px; font-size:13px; }
   nav button .heart { width:14px; height:14px; vertical-align:-2px; margin-right:6px; display:none; }
   nav button[aria-selected="true"] .heart { display:inline-block; }
   .soon { padding:56px 16px; text-align:center; color:var(--muted); }
@@ -221,19 +224,36 @@ document.getElementById('list').addEventListener('click', e => { const r = e.tar
 document.getElementById('list').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('row')) { e.preventDefault(); e.target.click(); } });
 ['q', 'cat', 'sort'].forEach(id => document.getElementById(id).addEventListener('input', render));
 
+const TEAM = ['Amelia', 'Chelle', 'Emelia', 'Grace', 'Izzy', 'Jess', 'Mel', 'Millie', 'Rach', 'Rose'];
+const OPENERS = ['Hey {n}', 'Hey lovely {n}', "Glad you're back, {n}", 'Hi {n}'];
 const KIND = [
   "Thank you for sharing kindness.",
-  "Hey, lovely one! You got this.",
+  "You got this.",
   "The small things you do make a difference to all the people you send love out to.",
   "We are so grateful for you.",
   "Thank you for always putting love into everything you do.",
-  "You look cute in that outfit today."
+  "You look cute in that outfit today.",
+  "You are doing a great job, and we appreciate you.",
+  "I hope you know you are appreciated and loved.",
+  "We're so glad you're here.",
+  "Every order you pack makes someone's day.",
+  "Thank you for the care you put into every piece."
 ];
-(function greet() {
-  const h = new Date().getHours();
-  const hello = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-  document.getElementById('greet').innerHTML = `<b>${hello}.</b> ${esc(KIND[Math.floor(Math.random() * KIND.length)])}`;
-})();
+const pick = a => a[Math.floor(Math.random() * a.length)];
+function greet() {
+  let who = '';
+  try { who = localStorage.getItem('ssWho') || ''; } catch (e) {}
+  const name = who || 'lovely one';
+  const opener = who ? pick(OPENERS).replace('{n}', name) : 'Hey lovely one';
+  document.getElementById('greet').innerHTML =
+    `<b>${esc(opener)}.</b> ${esc(pick(KIND))}
+     <label class="who">Who's working? <select id="who"><option value="">Pick your name</option>${TEAM.map(t => `<option ${t === who ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
+  document.getElementById('who').addEventListener('change', e => {
+    try { localStorage.setItem('ssWho', e.target.value); } catch (err) {}
+    greet();
+  });
+}
+greet();
 const SOON = {
   orders: ['Orders', 'Order list, Waiting room and supplier order sheets will live here.'],
   planner: ['Planner', 'The full plan, Snoozed, Discontinued and Excluded lists will live here.'],
