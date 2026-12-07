@@ -92,6 +92,12 @@
   #lightbox { position:fixed; inset:0; background:rgba(20,20,20,.72); display:flex; align-items:center; justify-content:center; z-index:50; cursor:zoom-out; padding:24px; }
   #lightbox img { max-width:min(90vw, 760px); max-height:85vh; background:#fff; box-shadow:0 10px 40px rgba(0,0,0,.3); }
   .chip.order { background:#eef2f7; color:#2f4a6b; }
+  .stagebar { height:6px; margin-top:18px; background:var(--stage, #E8726E); }
+  body[data-stage="make"] { --stage:#E8726E; }
+  body[data-stage="prep"] { --stage:#E9A15B; }
+  body[data-stage="prod"] { --stage:#6FAF7F; }
+  body[data-stage="done"] { --stage:#B5B5B5; }
+  nav button[aria-selected="true"] { border-bottom-color:var(--stage, var(--blush)); }
   .empty, .status { padding:40px 16px; color:var(--muted); font-size:14px; }
   @media (max-width: 760px) { .head { display:none; } .row { grid-template-columns: 28px 1fr 60px 70px 120px; } .row .hide-sm { display:none; } .wrap { padding:20px 16px; } }
 </style>
@@ -106,6 +112,7 @@
       <button data-area="planner">Planner</button>
     </div>
   </div>
+  <div class="stagebar" id="stagebar" aria-hidden="true"></div>
   <div class="greet" id="greet"></div>
   <div class="top">
     <div><h1 id="title">Make list</h1></div>
@@ -265,6 +272,7 @@ function render() {
     ? `<button class="minor" role="tab" aria-selected="${k === tab}" data-tab="${k}">${label}<span class="n">${lines.filter(l => inTab(l, k)).length}</span></button>`
     : `<button role="tab" aria-selected="${k === tab}" data-tab="${k}"><img class="heart" src="https://cdn.shopify.com/s/files/1/1036/0101/files/SS-Favicon-Striped-Heart-2026.png?v=1795657432" alt="">${label}<span class="n">${lines.filter(l => inTab(l, k)).length}</span></button>`).join('');
   document.getElementById('title').textContent = TABS.find(t => t[0] === tab)[1];
+  document.body.dataset.stage = tab;
   document.getElementById('soldhead').textContent = sort.startsWith('h') ? 'Sold ' + sort.slice(1) + 'h' : 'Sold 7d';
   let rows = lines.filter(l => inTab(l, tab))
     .filter(l => !cat || l.product_type === cat)
