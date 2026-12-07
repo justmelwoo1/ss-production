@@ -11,6 +11,7 @@
 <style>
   :root { --ink:#141414; --muted:#666; --line:#f1f1f1; --blush:#F3ABB4; --dusty:#F0CBC9; --ruby:#BF4357; --soft:#faf6f6; }
   * { box-sizing: border-box; }
+  [hidden] { display:none !important; }
   body { margin:0; background:#fff; color:var(--ink); font-family:Montserrat, system-ui, sans-serif; }
   button, input, select { font-family:inherit; }
   .wrap { max-width:1320px; margin:0 auto; padding:32px 40px 56px; }
@@ -22,6 +23,14 @@
   nav button { border:0; background:none; padding:12px 18px; font-size:14px; font-weight:500; color:#666; border-bottom:3px solid transparent; cursor:pointer; }
   nav button[aria-selected="true"] { font-weight:700; color:var(--ink); border-bottom-color:var(--blush); }
   nav .n { font-size:12px; color:#888; margin-left:4px; }
+  nav .minor { margin-left:auto; font-size:13px; color:#888; }
+  nav .minor[aria-selected="true"] { color:var(--ink); }
+  .donehead { margin-top:18px; padding:8px 4px; font-size:12px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:#7a5a60; border-bottom:1px solid #eee; }
+  .done { display:flex; gap:12px; align-items:center; padding:8px 4px; border-bottom:1px solid var(--line); font-size:13px; }
+  .done img, .done .thumb { width:32px; height:32px; }
+  .done .what { flex:1; min-width:0; }
+  .done .when { color:var(--muted); font-size:12px; text-align:right; }
+  #doneDate { height:44px; border:1px solid #ddd; padding:0 12px; font-size:14px; }
   .tools { display:flex; gap:12px; align-items:center; margin-top:18px; flex-wrap:wrap; }
   .search { flex:1 1 280px; display:flex; align-items:center; gap:8px; border:1px solid #ddd; padding:0 14px; height:44px; color:#777; }
   .search input { border:0; outline:0; flex:1; font-size:14px; height:40px; }
@@ -92,6 +101,7 @@
   <div id="prodtop"><nav id="tabs" role="tablist" aria-label="Stages"></nav>
   <div class="tools">
     <label class="search"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" placeholder="Search this list" aria-label="Search this list" /></label>
+    <input type="date" id="doneDate" aria-label="Made on date" hidden />
     <select id="cat" aria-label="Category"><option value="">All categories</option></select>
     <select id="sort" aria-label="Sort">
       <option value="risk">Sort: Most $ at risk</option>
@@ -111,7 +121,7 @@
 </div>
 <script>
 const TABS = [
-  ['make','Make list'], ['prep','Prep table'], ['prod','Production'], ['done','Recently made'], ['flag','Flagged']
+  ['make','Make list'], ['prep','Prep table'], ['prod','Production'], ['flag','Flagged'], ['done','Recently made']
 ];
 const PRI = { Urgent:0, High:1, Medium:2, Low:3 };
 let lines = [], tab = 'make', openId = null;
@@ -185,6 +195,14 @@ async function loadLive() {
   render();
 }
 
+function niceDate(d) {
+  if (!d) return '';
+  const day = String(d).slice(0, 10), n = dayNum(day);
+  if (n === TODAY) return 'Today';
+  if (n === TODAY - 1) return 'Yesterday';
+  const dt = new Date(day + 'T00:00:00Z');
+  return dt.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const num = v => (v === null || v === undefined || v === '') ? null : Number(v);
 const money = v => num(v) === null ? '–' : '$' + Number(v).toFixed(2);
@@ -200,13 +218,21 @@ function render() {
   const q = document.getElementById('q').value.trim().toLowerCase();
   const cat = document.getElementById('cat').value;
   const sort = document.getElementById('sort').value;
-  document.getElementById('tabs').innerHTML = TABS.map(([k, label]) =>
-    `<button role="tab" aria-selected="${k === tab}" data-tab="${k}"><img class="heart" src="https://cdn.shopify.com/s/files/1/1036/0101/files/SS-Favicon-Striped-Heart-2026.png?v=1795657432" alt="">${label}<span class="n">${lines.filter(l => inTab(l, k)).length}</span></button>`).join('');
+  const doneDate = document.getElementById('doneDate').value;
+  const isDone = tab === 'done';
+  document.getElementById('doneDate').hidden = !isDone;
+  document.getElementById('sort').hidden = isDone;
+  document.querySelector('#prodarea .head').hidden = isDone;
+  document.getElementById('q').placeholder = isDone ? 'Search by product or date, e.g. 5 Dec' : 'Search this list';
+  document.getElementById('tabs').innerHTML = TABS.map(([k, label]) => k === 'done'
+    ? `<button class="minor" role="tab" aria-selected="${k === tab}" data-tab="${k}">${label}<span class="n">${lines.filter(l => inTab(l, k)).length}</span></button>`
+    : `<button role="tab" aria-selected="${k === tab}" data-tab="${k}"><img class="heart" src="https://cdn.shopify.com/s/files/1/1036/0101/files/SS-Favicon-Striped-Heart-2026.png?v=1795657432" alt="">${label}<span class="n">${lines.filter(l => inTab(l, k)).length}</span></button>`).join('');
   document.getElementById('title').textContent = TABS.find(t => t[0] === tab)[1];
   document.getElementById('soldhead').textContent = sort.startsWith('h') ? 'Sold ' + sort.slice(1) + 'h' : 'Sold 7d';
   let rows = lines.filter(l => inTab(l, tab))
     .filter(l => !cat || l.product_type === cat)
-    .filter(l => !q || [l.product_title, l.variant_title, l.sku].join(' ').toLowerCase().includes(q));
+    .filter(l => !q || [l.product_title, l.variant_title, l.sku, l.finished_on, niceDate(l.finished_on)].join(' ').toLowerCase().includes(q))
+    .filter(l => tab !== 'done' || !doneDate || String(l.finished_on || '').slice(0, 10) === doneDate);
   const by = {
     risk: (a, b) => (num(b.risk_per_day) || 0) - (num(a.risk_per_day) || 0),
     sold: (a, b) => (num(b.sold_7d) || 0) - (num(a.sold_7d) || 0),
@@ -218,6 +244,17 @@ function render() {
   }[sort];
   if (tab === 'done') rows.sort((a, b) => String(b.finished_on).localeCompare(String(a.finished_on)));
   else rows.sort((a, b) => (sort === 'name' || sort.startsWith('h') ? 0 : (PRI[a.priority] ?? 4) - (PRI[b.priority] ?? 4)) || by(a, b));
+  const el0 = document.getElementById('list');
+  if (isDone) {
+    if (!rows.length) { el0.innerHTML = '<div class="empty">Nothing made on that date.</div>'; return; }
+    const byDay = {};
+    rows.forEach(l => (byDay[String(l.finished_on).slice(0, 10)] ||= []).push(l));
+    el0.innerHTML = Object.keys(byDay).sort().reverse().map(day => `<div class="donehead">${esc(niceDate(day))} · ${byDay[day].length}</div>` +
+      byDay[day].map(l => `<div class="done">${live[l.variant]?.img ? `<img src="${esc(live[l.variant].img)}" alt="">` : '<div class="thumb" aria-hidden="true"></div>'}
+        <div class="what"><b>${esc(shortTitle(l.product_title))}</b> <span style="color:var(--muted)">${esc(l.variant_title && l.variant_title !== 'Default Title' ? l.variant_title : '')}</span></div>
+        <div class="when">${esc(String(l.finished_on).slice(11))}</div></div>`).join('')).join('');
+    return;
+  }
   const groups = {};
   rows.forEach(l => (groups[l.product_type || 'Other'] ||= []).push(l));
   const order = Object.keys(groups).sort((a, b) => {
@@ -272,7 +309,7 @@ function rowHtml(l) {
 document.getElementById('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; openId = null; document.getElementById('sort').value = tab === 'prod' ? 'h24' : 'risk'; render(); } });
 document.getElementById('list').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) { openId = openId === r.dataset.id ? null : r.dataset.id; render(); } });
 document.getElementById('list').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('row')) { e.preventDefault(); e.target.click(); } });
-['q', 'cat', 'sort'].forEach(id => document.getElementById(id).addEventListener('input', render));
+['q', 'cat', 'sort', 'doneDate'].forEach(id => document.getElementById(id).addEventListener('input', render));
 
 const TEAM = ['Amelia', 'Chelle', 'Emelia', 'Grace', 'Izzy', 'Jess', 'Mel', 'Millie', 'Rach', 'Rose'];
 const OPENERS = ['Hey {n}', 'Hey lovely {n}', "Glad you're back, {n}", 'Hi {n}'];
