@@ -48,17 +48,37 @@
   .detail .k { font-size:11px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:#777; }
   .detail .v { font-size:18px; font-weight:800; margin-top:4px; }
   .detail .s { color:var(--muted); margin-top:2px; }
+  .brandbar { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; padding-bottom:18px; border-bottom:1px solid #eee; }
+  .brandbar img { height:40px; width:auto; display:block; }
+  .mainnav { display:flex; gap:6px; flex-wrap:wrap; }
+  .mainnav button { height:40px; padding:0 18px; border:1px solid #ddd; background:#fff; font-size:14px; font-weight:600; color:#444; cursor:pointer; }
+  .mainnav button[aria-current="page"] { background:var(--ink); border-color:var(--ink); color:#fff; }
+  .greet { margin-top:22px; font-size:15px; color:#444; }
+  .greet b { color:var(--ink); }
+  nav button .heart { width:14px; height:14px; vertical-align:-2px; margin-right:6px; display:none; }
+  nav button[aria-selected="true"] .heart { display:inline-block; }
+  .soon { padding:56px 16px; text-align:center; color:var(--muted); }
+  .soon h2 { margin:0 0 8px; color:var(--ink); font-size:20px; }
   .empty, .status { padding:40px 16px; color:var(--muted); font-size:14px; }
   @media (max-width: 760px) { .head { display:none; } .row { grid-template-columns: 1fr 70px 70px; } .row .hide-sm { display:none; } .wrap { padding:20px 16px; } }
 </style>
 </head>
 <body>
 <div class="wrap">
+  <div class="brandbar">
+    <img src="https://cdn.shopify.com/s/files/1/1036/0101/files/sister-soul-logo-2026-bright-heart.png?v=1795437582" alt="Sister &amp; Soul" />
+    <div class="mainnav" id="mainnav" role="navigation" aria-label="Main">
+      <button data-area="production" aria-current="page">Production</button>
+      <button data-area="orders">Orders</button>
+      <button data-area="planner">Planner</button>
+    </div>
+  </div>
+  <div class="greet" id="greet"></div>
   <div class="top">
-    <div><div class="eyebrow">S&amp;S Production</div><h1 id="title">Make list</h1></div>
+    <div><h1 id="title">Make list</h1></div>
     <div class="preview">Read-only preview: the team keeps working in the Manufacturing Planner</div>
   </div>
-  <nav id="tabs" role="tablist" aria-label="Stages"></nav>
+  <div id="prodtop"><nav id="tabs" role="tablist" aria-label="Stages"></nav>
   <div class="tools">
     <label class="search"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" placeholder="Search this list" aria-label="Search this list" /></label>
     <select id="cat" aria-label="Category"><option value="">All categories</option></select>
@@ -68,9 +88,12 @@
       <option value="avail">Sort: Lowest available</option>
       <option value="name">Sort: A to Z</option>
     </select>
-  </div>
+  </div></div>
+  <div id="prodarea">
   <div class="head"><span>Product</span><span class="r">Available</span><span class="r">Sold 7d</span><span class="r">At risk / day</span><span class="c">Make</span></div>
   <div id="list"><div class="status">Loading the make list…</div></div>
+  </div>
+  <div id="soon" class="soon" hidden></div>
 </div>
 <script>
 const TABS = [
@@ -134,7 +157,7 @@ function render() {
   const cat = document.getElementById('cat').value;
   const sort = document.getElementById('sort').value;
   document.getElementById('tabs').innerHTML = TABS.map(([k, label]) =>
-    `<button role="tab" aria-selected="${k === tab}" data-tab="${k}">${label}<span class="n">${lines.filter(l => inTab(l, k)).length}</span></button>`).join('');
+    `<button role="tab" aria-selected="${k === tab}" data-tab="${k}"><img class="heart" src="https://cdn.shopify.com/s/files/1/1036/0101/files/SS-Favicon-Striped-Heart-2026.png?v=1795657432" alt="">${label}<span class="n">${lines.filter(l => inTab(l, k)).length}</span></button>`).join('');
   document.getElementById('title').textContent = TABS.find(t => t[0] === tab)[1];
   let rows = lines.filter(l => inTab(l, tab))
     .filter(l => !cat || l.product_type === cat)
@@ -194,6 +217,38 @@ document.getElementById('tabs').addEventListener('click', e => { const b = e.tar
 document.getElementById('list').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) { openId = openId === r.dataset.id ? null : r.dataset.id; render(); } });
 document.getElementById('list').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('row')) { e.preventDefault(); e.target.click(); } });
 ['q', 'cat', 'sort'].forEach(id => document.getElementById(id).addEventListener('input', render));
+
+const KIND = [
+  "Thank you for sharing kindness.",
+  "Hey, lovely one! You got this.",
+  "The small things you do make a difference to all the people you send love out to.",
+  "We are so grateful for you.",
+  "Thank you for always putting love into everything you do.",
+  "You look cute in that outfit today."
+];
+(function greet() {
+  const h = new Date().getHours();
+  const hello = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  document.getElementById('greet').innerHTML = `<b>${hello}.</b> ${esc(KIND[Math.floor(Math.random() * KIND.length)])}`;
+})();
+const SOON = {
+  orders: ['Orders', 'Order list, Waiting room and supplier order sheets will live here.'],
+  planner: ['Planner', 'The full plan, Snoozed, Discontinued and Excluded lists will live here.'],
+};
+document.getElementById('mainnav').addEventListener('click', e => {
+  const b = e.target.closest('[data-area]'); if (!b) return;
+  document.querySelectorAll('#mainnav button').forEach(x => x.removeAttribute('aria-current'));
+  b.setAttribute('aria-current', 'page');
+  const prod = b.dataset.area === 'production';
+  document.getElementById('prodtop').hidden = !prod;
+  document.getElementById('prodarea').hidden = !prod;
+  document.querySelector('.preview').hidden = !prod;
+  const soon = document.getElementById('soon');
+  soon.hidden = prod;
+  if (prod) { render(); return; }
+  document.getElementById('title').textContent = SOON[b.dataset.area][0];
+  soon.innerHTML = `<h2>Coming next</h2><div>${SOON[b.dataset.area][1]}</div>`;
+});
 
 load().catch(err => { document.getElementById('list').innerHTML = `<div class="status">Couldn't load the make list: ${esc(err.message)}</div>`; });
 </script>
