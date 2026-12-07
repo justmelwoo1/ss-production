@@ -58,7 +58,7 @@
   .chip.flag { background:#fff; border:1px solid var(--ruby); color:var(--ruby); }
   .num { font-size:15px; } .zero { color:var(--ruby); font-weight:700; }
   .avail { font-size:22px; font-weight:700; line-height:1; }
-  .added { display:inline-block; margin-top:6px; padding:2px 7px; font-size:11px; font-weight:600; background:#eef6ef; color:#2c6b3a; white-space:nowrap; }
+  .chip.added { background:#eef6ef; color:#2c6b3a; }
   .make { display:inline-block; min-width:56px; padding:8px 0; border:1px solid var(--ink); font-weight:700; text-align:center; }
   .sub { font-size:11px; color:var(--muted); margin-top:4px; }
   .detail { padding:4px 16px 18px 78px; background:#fdf7f7; border-bottom:1px solid var(--line); box-shadow: inset 4px 0 0 var(--dusty); display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:18px; font-size:13px; }
@@ -407,12 +407,13 @@ function rowHtml(l) {
     pri ? `<span class="chip ${pri.toLowerCase()}">${esc(pri)}</span>` : '',
     l.flag ? `<span class="chip flag">Flagged: ${esc(l.flag)}</span>` : '',
     l.notes ? `<span class="chip">Note</span>` : '',
+    (l.stock_added === 'true' && l.stock_added_note && l.stock_added_note !== '-') ? `<span class="chip added">${esc(String(l.stock_added_note).split(' – ')[0])}</span>` : '',
     status[l.variant]?.status === 'order_list' ? `<span class="chip order">${status[l.variant].placed ? 'On order · placed ' + esc(shortDate(status[l.variant].placed)) : 'On the order list'}</span>` : '',
     l.pulled_by && l.pulled_by !== '-' && l.stage !== 'make' ? `<span class="chip">Pulled ${esc(l.pulled_by)}</span>` : '',
   ].join(' ');
   const img = live[l.variant]?.img ? `<img class="thumb zoom" data-big="${esc(live[l.variant].big || live[l.variant].img)}" src="${esc(live[l.variant].img)}" alt="Show larger photo of ${esc(shortTitle(l.product_title))}" tabindex="0">` : `<div class="thumb" aria-hidden="true"></div>`;
   const addedTxt = l.stock_added === 'true' && l.stock_added_note && l.stock_added_note !== '-' ? String(l.stock_added_note).split(' – ')[0] : '';
-  const added = addedTxt ? `<div><span class="added">${esc(addedTxt)}</span></div>` : '';
+  const added = '';
   let html = `<div class="row ${(pri || 'low').toLowerCase()} ${open ? 'open' : ''}" data-id="${esc(l.id)}" tabindex="0" role="button" aria-expanded="${open}">
     <input type="checkbox" class="tick" data-tick="${esc(l.id)}" ${ticked[l.id] ? 'checked' : ''} aria-label="Tick ${esc(shortTitle(l.product_title))}" />
     <div class="prod">${img}<div style="min-width:0"><div class="name">${esc(shortTitle(l.product_title))}</div>
