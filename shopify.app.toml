@@ -1,0 +1,21 @@
+# S&S Production app settings. Deployed to Shopify by the "Deploy app settings" GitHub Action.
+client_id = "576f686a2dadcfa15db29adb62134dd7"
+name = "S&S Production"
+application_url = "https://justmelwoo1.github.io/ss-production/"
+embedded = true
+
+[access_scopes]
+scopes = "read_products"
+
+[access.admin]
+# Lets the app page read store data straight from Shopify (no server needed)
+embedded_app_direct_api_access = true
+
+[auth]
+redirect_urls = [ "https://justmelwoo1.github.io/ss-production/" ]
+
+[webhooks]
+api_version = "2026-10"
+
+[network_access]
+allowed_sources = []
