@@ -121,7 +121,7 @@
 </div>
 <script>
 const TABS = [
-  ['make','Make list'], ['prep','Prep table'], ['prod','Production'], ['flag','Flagged'], ['done','Recently made']
+  ['make','Make list'], ['prep','Prep table'], ['prod','Production'], ['done','Recently made']
 ];
 const PRI = { Urgent:0, High:1, Medium:2, Low:3 };
 let lines = [], tab = 'make', openId = null;
@@ -343,7 +343,7 @@ function greet() {
 greet();
 const SOON = {
   orders: ['Orders', 'Order list, Waiting room and supplier order sheets will live here.'],
-  planner: ['Planner', 'The full plan, Snoozed, Discontinued and Excluded lists will live here.'],
+  planner: ['Planner', 'Flagged lines that need Mel, the full plan, and the Snoozed, Discontinued and Excluded lists will live here.'],
 };
 document.getElementById('mainnav').addEventListener('click', e => {
   const b = e.target.closest('[data-area]'); if (!b) return;
