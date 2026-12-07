@@ -5,7 +5,7 @@ application_url = "https://justmelwoo1.github.io/ss-production/"
 embedded = true
 
 [access_scopes]
-scopes = "read_products,read_metaobjects"
+scopes = "read_products,read_metaobjects,read_reports"
 
 [access.admin]
 # Lets the app page read store data straight from Shopify (no server needed)

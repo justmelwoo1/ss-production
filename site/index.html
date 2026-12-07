@@ -32,6 +32,9 @@
   .group { margin-top:16px; padding:10px 16px; background:var(--soft); font-size:12px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:#7a5a60; }
   .row { border-bottom:1px solid var(--line); box-shadow: inset 4px 0 0 var(--dusty); cursor:pointer; }
   .row.urgent { box-shadow: inset 4px 0 0 var(--ruby); }
+  .row.high { box-shadow: inset 4px 0 0 var(--blush); }
+  .row.medium { box-shadow: inset 4px 0 0 #E2A26B; }
+  .row.low { box-shadow: inset 4px 0 0 #9DB4C0; }
   .row:hover { background:#fdfafa; }
   .row.open { background:#fdf7f7; border-bottom:0; }
   .prod { display:flex; gap:14px; align-items:center; min-width:0; }
@@ -40,6 +43,7 @@
   .meta { font-size:12px; color:var(--muted); margin-top:3px; display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
   .chip { display:inline-flex; align-items:center; padding:2px 8px; font-size:11px; font-weight:700; background:#f4f4f4; color:#444; }
   .chip.urgent { background:var(--ruby); color:#fff; } .chip.high { background:var(--dusty); color:#7a2333; }
+  .chip.medium { background:#F6E1CF; color:#8a4f1f; } .chip.low { background:#E3ECF0; color:#3d5868; }
   .chip.flag { background:#fff; border:1px solid var(--ruby); color:var(--ruby); }
   .num { font-size:15px; } .zero { color:var(--ruby); font-weight:700; }
   .make { display:inline-block; min-width:56px; padding:8px 0; border:1px solid var(--ink); font-weight:700; text-align:center; }
@@ -89,13 +93,16 @@
     <select id="cat" aria-label="Category"><option value="">All categories</option></select>
     <select id="sort" aria-label="Sort">
       <option value="risk">Sort: Most $ at risk</option>
+      <option value="h24">Sort: Most sold 24 hours</option>
+      <option value="h48">Sort: Most sold 48 hours</option>
+      <option value="h72">Sort: Most sold 72 hours</option>
       <option value="sold">Sort: Most sold 7 days</option>
       <option value="avail">Sort: Lowest available</option>
       <option value="name">Sort: A to Z</option>
     </select>
   </div></div>
   <div id="prodarea">
-  <div class="head"><span>Product</span><span class="r">Available</span><span class="r">Sold 7d</span><span class="r">At risk / day</span><span class="c">Make</span></div>
+  <div class="head"><span>Product</span><span class="r">Available</span><span class="r" id="soldhead">Sold 7d</span><span class="r">At risk / day</span><span class="c">Make</span></div>
   <div id="list"><div class="status">Loading the make list…</div></div>
   </div>
   <div id="soon" class="soon" hidden></div>
@@ -105,7 +112,7 @@ const TABS = [
   ['make','Make list'], ['prep','Prep table'], ['prod','Production'], ['done','Recently made'], ['flag','Flagged']
 ];
 const PRI = { Urgent:0, High:1, Medium:2, Low:3 };
-let lines = [], images = {}, tab = 'make', openId = null;
+let lines = [], tab = 'make', openId = null;
 
 async function gql(query, variables) {
   const res = await fetch('shopify:admin/api/graphql.json', { method:'POST', body: JSON.stringify({ query, variables }) });
@@ -114,11 +121,13 @@ async function gql(query, variables) {
   return j.data;
 }
 
+const dayNum = d => Math.floor(Date.parse(String(d).slice(0, 10) + 'T00:00:00Z') / 86400000);
+const TODAY = dayNum(new Date().toISOString());
 function stageOf(f) {
-  if (f.finished_on) return 'done';
-  if (f.on_table === 'true' && f.stock_added === 'true') return 'prod';
-  if (f.on_table === 'true') return 'prep';
-  return 'make';
+  if (f.finished_on) return (TODAY - dayNum(f.finished_on) <= 14) ? 'done' : 'old';
+  const onTable = f.on_table === 'true' || f.special_making === 'true';
+  if (!onTable) return 'make';
+  return f.stock_added === 'true' ? 'prod' : 'prep';
 }
 
 async function load() {
@@ -136,18 +145,42 @@ async function load() {
   const cats = [...new Set(lines.map(l => l.product_type).filter(Boolean))].sort();
   document.getElementById('cat').innerHTML = '<option value="">All categories</option>' + cats.map(c => `<option>${esc(c)}</option>`).join('');
   render();
-  loadImages();
+  loadLive();
+  loadHourly();
 }
 
-async function loadImages() {
+let live = {}, liveReady = false, hourly = {};
+async function loadHourly() {
+  try {
+    const d = await gql(`{ shopifyqlQuery(query: "FROM sales SHOW net_items_sold GROUP BY product_variant_id, hour SINCE -8d UNTIL today LIMIT 100000") { tableData { rows } parseErrors } }`);
+    for (const r of d.shopifyqlQuery?.tableData?.rows || []) {
+      const id = 'gid://shopify/ProductVariant/' + r.product_variant_id;
+      (hourly[id] ||= []).push([Date.parse(r.hour), Number(r.net_items_sold) || 0]);
+    }
+    render();
+  } catch (e) { console.warn('hourly sales', e); }
+}
+function soldIn(l, hours) {
+  const since = Date.now() - hours * 3600000;
+  return (hourly[l.variant] || []).reduce((t, [h, n]) => h >= since ? t + n : t, 0);
+}
+async function loadLive() {
   const ids = [...new Set(lines.map(l => l.variant).filter(Boolean))];
   for (let i = 0; i < ids.length; i += 100) {
     try {
-      const d = await gql(`query($ids:[ID!]!){ nodes(ids:$ids){ ... on ProductVariant { id image { url(transform:{maxWidth:96}) } product { featuredMedia { preview { image { url(transform:{maxWidth:96}) } } } } } } }`, { ids: ids.slice(i, i + 100) });
-      d.nodes.forEach(n => { if (n) images[n.id] = n.image?.url || n.product?.featuredMedia?.preview?.image?.url || ''; });
-      render();
+      const d = await gql(`query($ids:[ID!]!){ nodes(ids:$ids){ ... on ProductVariant { id inventoryQuantity media(first:1){ nodes { preview { image { url(transform:{maxWidth:96}) } } } } product { status featuredMedia { preview { image { url(transform:{maxWidth:96}) } } } } } } }`, { ids: ids.slice(i, i + 100) });
+      d.nodes.forEach(n => {
+        if (!n) return;
+        live[n.id] = {
+          available: n.inventoryQuantity,
+          active: n.product?.status !== 'ARCHIVED',
+          img: n.media?.nodes?.[0]?.preview?.image?.url || n.product?.featuredMedia?.preview?.image?.url || '',
+        };
+      });
     } catch (e) { console.warn(e); }
   }
+  liveReady = true;
+  render();
 }
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -155,7 +188,11 @@ const num = v => (v === null || v === undefined || v === '') ? null : Number(v);
 const money = v => num(v) === null ? '–' : '$' + Number(v).toFixed(2);
 function shortTitle(t) { return String(t || '').replace(/^Stainless Steel Earring Studs - /, '').replace(/^Stainless Steel /, ''); }
 
-function inTab(l, t) { return t === 'flag' ? !!l.flag && l.stage !== 'done' : l.stage === t; }
+function visible(l) { return !liveReady || (live[l.variant] && live[l.variant].active); }
+function inTab(l, t) {
+  if (!visible(l)) return false;
+  return t === 'flag' ? !!l.flag && !['done', 'old'].includes(l.stage) : l.stage === t;
+}
 
 function render() {
   const q = document.getElementById('q').value.trim().toLowerCase();
@@ -164,19 +201,25 @@ function render() {
   document.getElementById('tabs').innerHTML = TABS.map(([k, label]) =>
     `<button role="tab" aria-selected="${k === tab}" data-tab="${k}"><img class="heart" src="https://cdn.shopify.com/s/files/1/1036/0101/files/SS-Favicon-Striped-Heart-2026.png?v=1795657432" alt="">${label}<span class="n">${lines.filter(l => inTab(l, k)).length}</span></button>`).join('');
   document.getElementById('title').textContent = TABS.find(t => t[0] === tab)[1];
+  document.getElementById('soldhead').textContent = sort.startsWith('h') ? 'Sold ' + sort.slice(1) + 'h' : 'Sold 7d';
   let rows = lines.filter(l => inTab(l, tab))
     .filter(l => !cat || l.product_type === cat)
     .filter(l => !q || [l.product_title, l.variant_title, l.sku].join(' ').toLowerCase().includes(q));
   const by = {
     risk: (a, b) => (num(b.risk_per_day) || 0) - (num(a.risk_per_day) || 0),
     sold: (a, b) => (num(b.sold_7d) || 0) - (num(a.sold_7d) || 0),
-    avail: (a, b) => (num(a.available) ?? 9999) - (num(b.available) ?? 9999),
+    h24: (a, b) => soldIn(b, 24) - soldIn(a, 24),
+    h48: (a, b) => soldIn(b, 48) - soldIn(a, 48),
+    h72: (a, b) => soldIn(b, 72) - soldIn(a, 72),
+    avail: (a, b) => (live[a.variant]?.available ?? num(a.available) ?? 9999) - (live[b.variant]?.available ?? num(b.available) ?? 9999),
     name: (a, b) => String(a.product_title).localeCompare(String(b.product_title)),
   }[sort];
-  rows.sort((a, b) => (sort === 'name' ? 0 : (PRI[a.priority] ?? 4) - (PRI[b.priority] ?? 4)) || by(a, b));
+  if (tab === 'done') rows.sort((a, b) => String(b.finished_on).localeCompare(String(a.finished_on)));
+  else rows.sort((a, b) => (sort === 'name' || sort.startsWith('h') ? 0 : (PRI[a.priority] ?? 4) - (PRI[b.priority] ?? 4)) || by(a, b));
   const groups = {};
   rows.forEach(l => (groups[l.product_type || 'Other'] ||= []).push(l));
   const order = Object.keys(groups).sort((a, b) => {
+    if (sort.startsWith('h')) { const h = Number(sort.slice(1)); const best = g => Math.max(...groups[g].map(l => soldIn(l, h))); return best(b) - best(a) || a.localeCompare(b); }
     const top = g => Math.min(...groups[g].map(l => PRI[l.priority] ?? 4));
     return top(a) - top(b) || a.localeCompare(b);
   });
@@ -185,29 +228,34 @@ function render() {
   el.innerHTML = order.map(g => `<div class="group">${esc(g)} · ${groups[g].length}</div>` + groups[g].map(rowHtml).join('')).join('');
 }
 
+function soldShown(l) {
+  const sort = document.getElementById('sort').value;
+  if (sort.startsWith('h')) return soldIn(l, Number(sort.slice(1)));
+  return num(l.sold_7d) ?? '–';
+}
 function rowHtml(l) {
-  const av = num(l.available), open = openId === l.id;
+  const av = live[l.variant] ? live[l.variant].available : num(l.available), open = openId === l.id;
   const pri = l.priority || '';
   const chips = [
-    pri ? `<span class="chip ${pri === 'Urgent' ? 'urgent' : pri === 'High' ? 'high' : ''}">${esc(pri)}</span>` : '',
+    pri ? `<span class="chip ${pri.toLowerCase()}">${esc(pri)}</span>` : '',
     l.flag ? `<span class="chip flag">Flagged: ${esc(l.flag)}</span>` : '',
     l.notes ? `<span class="chip">Note</span>` : '',
     l.pulled_by && l.pulled_by !== '-' && l.stage !== 'make' ? `<span class="chip">Pulled ${esc(l.pulled_by)}</span>` : '',
   ].join(' ');
-  const img = images[l.variant] ? `<img class="thumb" src="${esc(images[l.variant])}" alt="">` : `<div class="thumb" aria-hidden="true"></div>`;
+  const img = live[l.variant]?.img ? `<img class="thumb" src="${esc(live[l.variant].img)}" alt="">` : `<div class="thumb" aria-hidden="true"></div>`;
   const added = l.stock_added === 'true' && l.stock_added_note && l.stock_added_note !== '-' ? `<div class="sub">${esc(l.stock_added_note)}</div>` : '';
-  let html = `<div class="row ${pri === 'Urgent' ? 'urgent' : ''} ${open ? 'open' : ''}" data-id="${esc(l.id)}" tabindex="0" role="button" aria-expanded="${open}">
+  let html = `<div class="row ${(pri || 'low').toLowerCase()} ${open ? 'open' : ''}" data-id="${esc(l.id)}" tabindex="0" role="button" aria-expanded="${open}">
     <div class="prod">${img}<div style="min-width:0"><div class="name">${esc(shortTitle(l.product_title))}</div>
       <div class="meta">${esc(l.variant_title && l.variant_title !== 'Default Title' ? l.variant_title + ' · ' : '')}${esc(l.sku || '')} ${chips}</div></div></div>
     <div class="r"><span class="num ${av === 0 ? 'zero' : ''}">${av ?? '–'}</span>${added}</div>
-    <div class="r num hide-sm">${num(l.sold_7d) ?? '–'}</div>
+    <div class="r num hide-sm">${soldShown(l)}</div>
     <div class="r num hide-sm" style="font-weight:600">${money(l.risk_per_day)}</div>
     <div class="c"><span class="make">${num(l.make_quantity) ?? '–'}</span></div>
   </div>`;
   if (open) {
     const w = num(l.sold_window), s7 = num(l.sold_7d);
     html += `<div class="detail">
-      <div><div class="k">Make</div><div class="v big">${num(l.make_quantity) ?? '–'}</div><div class="s">${num(l.available) !== null ? num(l.available) + ' available now' : ''}</div></div>
+      <div><div class="k">Make</div><div class="v big">${num(l.make_quantity) ?? '–'}</div><div class="s">${av !== null && av !== undefined ? av + ' available now' : ''}</div></div>
       <div><div class="k">Sold last 56 days</div><div class="v">${w ?? '–'}</div><div class="s">${w !== null ? 'about ' + (w / 56).toFixed(1) + ' a day' : ''}</div></div>
       <div><div class="k">Sold last 7 days</div><div class="v">${s7 ?? '–'}</div><div class="s">${s7 !== null ? 'about ' + (s7 / 7).toFixed(1) + ' a day' : ''}</div></div>
       <div><div class="k">Added to list</div><div class="v small">${esc(l.added_on || '–')}</div><div class="s">${l.pulled_by && l.pulled_by !== '-' ? 'Pulled ' + esc(l.pulled_by) : 'Not pulled yet'}</div></div>
@@ -219,7 +267,7 @@ function rowHtml(l) {
   return html;
 }
 
-document.getElementById('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; openId = null; render(); } });
+document.getElementById('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; openId = null; document.getElementById('sort').value = tab === 'prod' ? 'h24' : 'risk'; render(); } });
 document.getElementById('list').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) { openId = openId === r.dataset.id ? null : r.dataset.id; render(); } });
 document.getElementById('list').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('row')) { e.preventDefault(); e.target.click(); } });
 ['q', 'cat', 'sort'].forEach(id => document.getElementById(id).addEventListener('input', render));
