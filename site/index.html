@@ -37,7 +37,7 @@
   select { height:44px; padding:0 40px 0 14px; border:1px solid #ddd; font-size:14px; color:var(--ink); cursor:pointer;
     -webkit-appearance:none; appearance:none;
     background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23141414' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center; }
-  .head, .row { display:grid; grid-template-columns: 1fr 100px 90px 120px 90px; align-items:center; column-gap:16px; padding:12px 16px; }
+  .head, .row { display:grid; grid-template-columns: 28px 1fr 100px 90px 120px 90px 150px; align-items:center; column-gap:16px; padding:12px 16px; }
   .head { margin-top:18px; padding-bottom:10px; font-size:11px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:#777; border-bottom:1px solid #eee; }
   .r { text-align:right; } .c { text-align:center; }
   .group { margin-top:16px; padding:10px 16px; background:var(--soft); font-size:12px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:#7a5a60; }
@@ -79,8 +79,15 @@
   nav button[aria-selected="true"] .heart { display:inline-block; }
   .soon { padding:56px 16px; text-align:center; color:var(--muted); }
   .soon h2 { margin:0 0 8px; color:var(--ink); font-size:20px; }
+  .tick { width:18px; height:18px; accent-color:var(--ink); cursor:pointer; }
+  .move { height:36px; width:100%; font-size:13px; padding:0 30px 0 10px; background-position:right 10px center; }
+  .bulk { display:flex; gap:10px; align-items:center; margin-top:12px; padding:10px 14px; background:var(--soft); font-size:14px; flex-wrap:wrap; }
+  .bulk select { height:38px; }
+  .msg { margin-top:12px; padding:10px 14px; font-size:14px; background:#eef6ef; color:#2c6b3a; }
+  .msg.err { background:#fbeaec; color:var(--ruby); }
+  .done .move { width:auto; }
   .empty, .status { padding:40px 16px; color:var(--muted); font-size:14px; }
-  @media (max-width: 760px) { .head { display:none; } .row { grid-template-columns: 1fr 70px 70px; } .row .hide-sm { display:none; } .wrap { padding:20px 16px; } }
+  @media (max-width: 760px) { .head { display:none; } .row { grid-template-columns: 28px 1fr 60px 70px 120px; } .row .hide-sm { display:none; } .wrap { padding:20px 16px; } }
 </style>
 </head>
 <body>
@@ -96,7 +103,7 @@
   <div class="greet" id="greet"></div>
   <div class="top">
     <div><h1 id="title">Make list</h1></div>
-    <div class="preview">Read-only preview: the team keeps working in the Manufacturing Planner</div>
+    <div class="preview">Test version: moves save to the same make list as the Manufacturing Planner</div>
   </div>
   <div id="prodtop"><nav id="tabs" role="tablist" aria-label="Stages"></nav>
   <div class="tools">
@@ -114,7 +121,9 @@
     </select>
   </div></div>
   <div id="prodarea">
-  <div class="head"><span>Product</span><span class="r">Available</span><span class="r" id="soldhead">Sold 7d</span><span class="r">At risk / day</span><span class="c">Make</span></div>
+  <div id="msg" hidden></div>
+  <div id="bulk" class="bulk" hidden></div>
+  <div class="head"><input type="checkbox" id="tickall" aria-label="Tick all" class="tick" /><span>Product</span><span class="r">Available</span><span class="r" id="soldhead">Sold 7d</span><span class="r">At risk / day</span><span class="c">Make</span><span></span></div>
   <div id="list"><div class="status">Loading the make list…</div></div>
   </div>
   <div id="soon" class="soon" hidden></div>
@@ -244,6 +253,8 @@ function render() {
   }[sort];
   if (tab === 'done') rows.sort((a, b) => String(b.finished_on).localeCompare(String(a.finished_on)));
   else rows.sort((a, b) => (sort === 'name' || sort.startsWith('h') ? 0 : (PRI[a.priority] ?? 4) - (PRI[b.priority] ?? 4)) || by(a, b));
+  renderBulk(rows);
+  window._rows = rows;
   const el0 = document.getElementById('list');
   if (isDone) {
     if (!rows.length) { el0.innerHTML = '<div class="empty">Nothing made on that date.</div>'; return; }
@@ -252,7 +263,7 @@ function render() {
     el0.innerHTML = Object.keys(byDay).sort().reverse().map(day => `<div class="donehead">${esc(niceDate(day))} · ${byDay[day].length}</div>` +
       byDay[day].map(l => `<div class="done">${live[l.variant]?.img ? `<img src="${esc(live[l.variant].img)}" alt="">` : '<div class="thumb" aria-hidden="true"></div>'}
         <div class="what"><b>${esc(shortTitle(l.product_title))}</b> <span style="color:var(--muted)">${esc(l.variant_title && l.variant_title !== 'Default Title' ? l.variant_title : '')}</span></div>
-        <div class="when">${esc(String(l.finished_on).slice(11))}</div></div>`).join('')).join('');
+        <div class="when">${esc(String(l.finished_on).slice(11))}</div>${moveSelect(l, 'Put back')}</div>`).join('')).join('');
     return;
   }
   const groups = {};
@@ -267,6 +278,68 @@ function render() {
   el.innerHTML = order.map(g => `<div class="group">${esc(g)} · ${groups[g].length}</div>` + groups[g].map(rowHtml).join('')).join('');
 }
 
+const MOVES = {
+  make: [['toprep', 'To Prep table'], ['toproduction', 'To Production'], ['done', 'Made & put away']],
+  prep: [['tomake', 'Back to Make list'], ['toproduction', 'To Production'], ['done', 'Made & put away']],
+  prod: [['toprep', 'Back to Prep table'], ['tomake', 'Back to Make list'], ['done', 'Made & put away']],
+  done: [['tomake', 'Put back on Make list'], ['toprep', 'Put back on Prep table'], ['toproduction', 'Put back on Production']],
+};
+let ticked = {}, busy = false;
+function moveSelect(l, label = 'Move') {
+  const opts = MOVES[l.stage] || [];
+  return `<select class="move" data-move="${esc(l.id)}" aria-label="Move ${esc(shortTitle(l.product_title))}"><option value="">${label}</option>${opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>`;
+}
+function whoName() { try { return localStorage.getItem('ssWho') || ''; } catch (e) { return ''; } }
+function shortDay() { return new Date().toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }); }
+function todayIso() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function showMsg(text, err) { const m = document.getElementById('msg'); m.hidden = !text; m.className = 'msg' + (err ? ' err' : ''); m.textContent = text || ''; }
+function fieldsFor(l, pick) {
+  const who = whoName();
+  const by = who ? ' – ' + who : '';
+  if (pick === 'done') return [{ key: 'finished_on', value: `${todayIso()} Made & put away (${num(l.make_quantity) ?? ''})${by}` }];
+  const toMake = pick === 'tomake', toProd = pick === 'toproduction';
+  const f = [
+    { key: 'on_table', value: toMake ? 'false' : 'true' },
+    { key: 'finished_on', value: '' },
+    { key: 'special_making', value: 'false' },
+    { key: 'made', value: 'false' },
+    { key: 'stock_added', value: toProd ? 'true' : 'false' },
+    { key: 'stock_added_note', value: toProd ? `moved ${shortDay()}${by}` : '-' },
+    { key: 'prep_status', value: '' },
+  ];
+  if (toMake) f.push({ key: 'pulled_by', value: '-' });
+  else if (l.stage === 'make' || l.stage === 'done') { f.push({ key: 'pulled_by', value: `${shortDay()}${by}` }); f.push({ key: 'pulled_on', value: todayIso() }); }
+  return f;
+}
+async function applyMove(list, pick) {
+  if (busy || !list.length) return;
+  if (!whoName()) { showMsg("Pick your name next to \"Who's working?\" first, so moves are signed.", true); return; }
+  busy = true; showMsg('Saving…');
+  let ok = 0, failed = [];
+  for (const l of list) {
+    try {
+      const fields = fieldsFor(l, pick);
+      const d = await gql(`mutation($id:ID!,$m:MetaobjectUpdateInput!){ metaobjectUpdate(id:$id, metaobject:$m){ userErrors{ field message } } }`, { id: l.id, m: { fields } });
+      const ue = d.metaobjectUpdate.userErrors;
+      if (ue.length) throw new Error(ue.map(e => e.message).join(', '));
+      fields.forEach(x => l[x.key] = x.value);
+      l.stage = stageOf(l);
+      ok++;
+    } catch (e) { failed.push(shortTitle(l.product_title) + ': ' + e.message); }
+  }
+  busy = false; ticked = {};
+  const where = { tomake: 'the Make list', toprep: 'the Prep table', toproduction: 'Production', done: 'Recently made' }[pick];
+  showMsg(failed.length ? `Moved ${ok}. Couldn't move: ${failed.join('; ')}` : `Moved ${ok} to ${where}.`, failed.length > 0);
+  render();
+}
+function renderBulk(rows) {
+  const b = document.getElementById('bulk');
+  const n = rows.filter(l => ticked[l.id]).length;
+  b.hidden = n === 0;
+  if (!n) return;
+  const opts = MOVES[tab] || [];
+  b.innerHTML = `<b>${n} ticked</b><select id="bulkmove" aria-label="Move ticked"><option value="">Move ticked to…</option>${opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select><button id="untick" style="height:38px;padding:0 14px;border:1px solid #ddd;background:#fff;cursor:pointer">Untick all</button>`;
+}
 function soldShown(l) {
   const sort = document.getElementById('sort').value;
   if (sort.startsWith('h')) return soldIn(l, Number(sort.slice(1)));
@@ -284,12 +357,14 @@ function rowHtml(l) {
   const img = live[l.variant]?.img ? `<img class="thumb" src="${esc(live[l.variant].img)}" alt="">` : `<div class="thumb" aria-hidden="true"></div>`;
   const added = l.stock_added === 'true' && l.stock_added_note && l.stock_added_note !== '-' ? `<div class="sub">${esc(l.stock_added_note)}</div>` : '';
   let html = `<div class="row ${(pri || 'low').toLowerCase()} ${open ? 'open' : ''}" data-id="${esc(l.id)}" tabindex="0" role="button" aria-expanded="${open}">
+    <input type="checkbox" class="tick" data-tick="${esc(l.id)}" ${ticked[l.id] ? 'checked' : ''} aria-label="Tick ${esc(shortTitle(l.product_title))}" />
     <div class="prod">${img}<div style="min-width:0"><div class="name">${esc(shortTitle(l.product_title))}</div>
       <div class="meta">${esc(l.variant_title && l.variant_title !== 'Default Title' ? l.variant_title + ' · ' : '')}${esc(l.sku || '')} ${chips}</div></div></div>
     <div class="r"><span class="num ${av === 0 ? 'zero' : ''}">${av ?? '–'}</span>${added}</div>
     <div class="r num hide-sm">${soldShown(l)}</div>
     <div class="r num hide-sm" style="font-weight:600">${money(l.risk_per_day)}</div>
     <div class="c"><span class="make">${num(l.make_quantity) ?? '–'}</span></div>
+    <div>${moveSelect(l)}</div>
   </div>`;
   if (open) {
     const w = num(l.sold_window), s7 = num(l.sold_7d);
@@ -306,9 +381,19 @@ function rowHtml(l) {
   return html;
 }
 
-document.getElementById('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; openId = null; document.getElementById('sort').value = tab === 'prod' ? 'h24' : 'risk'; render(); } });
-document.getElementById('list').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) { openId = openId === r.dataset.id ? null : r.dataset.id; render(); } });
+document.getElementById('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; openId = null; ticked = {}; showMsg(''); document.getElementById('sort').value = tab === 'prod' ? 'h24' : 'risk'; render(); } });
+document.getElementById('list').addEventListener('click', e => { if (e.target.closest('select, input')) return; const r = e.target.closest('.row'); if (r) { openId = openId === r.dataset.id ? null : r.dataset.id; render(); } });
 document.getElementById('list').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('row')) { e.preventDefault(); e.target.click(); } });
+document.getElementById('list').addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.tick) { ticked[t.dataset.tick] = t.checked; renderBulk(window._rows || []); return; }
+  if (t.dataset.move && t.value) { const l = lines.find(x => x.id === t.dataset.move); const pick = t.value; t.value = ''; applyMove([l], pick); }
+});
+document.getElementById('bulk').addEventListener('change', e => {
+  if (e.target.id === 'bulkmove' && e.target.value) applyMove((window._rows || []).filter(l => ticked[l.id]), e.target.value);
+});
+document.getElementById('bulk').addEventListener('click', e => { if (e.target.id === 'untick') { ticked = {}; render(); } });
+document.getElementById('tickall').addEventListener('change', e => { (window._rows || []).forEach(l => ticked[l.id] = e.target.checked); render(); });
 ['q', 'cat', 'sort', 'doneDate'].forEach(id => document.getElementById(id).addEventListener('input', render));
 
 const TEAM = ['Amelia', 'Chelle', 'Emelia', 'Grace', 'Izzy', 'Jess', 'Mel', 'Millie', 'Rach', 'Rose'];
