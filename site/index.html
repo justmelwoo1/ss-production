@@ -46,7 +46,9 @@
   .sub { font-size:11px; color:var(--muted); margin-top:4px; }
   .detail { padding:4px 16px 18px 78px; background:#fdf7f7; border-bottom:1px solid var(--line); box-shadow: inset 4px 0 0 var(--dusty); display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:18px; font-size:13px; }
   .detail .k { font-size:11px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:#777; }
-  .detail .v { font-size:18px; font-weight:800; margin-top:4px; }
+  .detail .v { font-size:16px; font-weight:600; margin-top:4px; }
+  .detail .v.big { font-size:22px; font-weight:800; }
+  .detail .v.small { font-size:13px; font-weight:500; }
   .detail .s { color:var(--muted); margin-top:2px; }
   .brandbar { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; padding-bottom:18px; border-bottom:1px solid #eee; }
   .brandbar img { height:40px; width:auto; display:block; }
@@ -202,9 +204,10 @@ function rowHtml(l) {
   if (open) {
     const w = num(l.sold_window), s7 = num(l.sold_7d);
     html += `<div class="detail">
+      <div><div class="k">Make</div><div class="v big">${num(l.make_quantity) ?? '–'}</div><div class="s">${num(l.available) !== null ? num(l.available) + ' available now' : ''}</div></div>
       <div><div class="k">Sold last 56 days</div><div class="v">${w ?? '–'}</div><div class="s">${w !== null ? 'about ' + (w / 56).toFixed(1) + ' a day' : ''}</div></div>
       <div><div class="k">Sold last 7 days</div><div class="v">${s7 ?? '–'}</div><div class="s">${s7 !== null ? 'about ' + (s7 / 7).toFixed(1) + ' a day' : ''}</div></div>
-      <div><div class="k">Added to list</div><div class="v">${esc(l.added_on || '–')}</div><div class="s">${l.pulled_by && l.pulled_by !== '-' ? 'Pulled ' + esc(l.pulled_by) : 'Not pulled yet'}</div></div>
+      <div><div class="k">Added to list</div><div class="v small">${esc(l.added_on || '–')}</div><div class="s">${l.pulled_by && l.pulled_by !== '-' ? 'Pulled ' + esc(l.pulled_by) : 'Not pulled yet'}</div></div>
       ${l.flag ? `<div><div class="k">Flag</div><div class="v" style="font-size:14px">${esc(l.flag)}</div><div class="s">${esc(l.flag_note || '')} ${esc(l.flag_by || '')}</div></div>` : ''}
       ${l.notes ? `<div style="grid-column:1/-1"><div class="k">Note</div><div class="s" style="color:#141414;font-size:14px">${esc(l.notes)}</div></div>` : ''}
       ${l.finished_on ? `<div><div class="k">Finished</div><div class="s" style="color:#141414">${esc(l.finished_on)}</div></div>` : ''}
