@@ -467,21 +467,18 @@ document.getElementById('bulk').addEventListener('click', e => { if (e.target.id
 document.getElementById('tickall').addEventListener('change', e => { (window._rows || []).forEach(l => ticked[l.id] = e.target.checked); render(); });
 ['q', 'cat', 'sort', 'doneDate', 'view'].forEach(id => document.getElementById(id).addEventListener('input', render));
 
-const TEAM = ['Amelia', 'Chelle', 'Emelia', 'Grace', 'Izzy', 'Jess', 'Mel', 'Millie', 'Rach', 'Rose'];
+let TEAM = [];
 const OPENERS = ['Hey {n}', 'Hey lovely {n}', "Glad you're back, {n}", 'Hi {n}'];
-const KIND = [
-  "Thank you for sharing kindness.",
-  "You got this.",
-  "The small things you do make a difference to all the people you send love out to.",
-  "We are so grateful for you.",
-  "Thank you for always putting love into everything you do.",
-  "You look cute in that outfit today.",
-  "You are doing a great job, and we appreciate you.",
-  "I hope you know you are appreciated and loved.",
-  "We're so glad you're here.",
-  "Every order you pack makes someone's day.",
-  "Thank you for the care you put into every piece."
-];
+let KIND = ['We are so grateful for you.'];
+async function loadSettings() {
+  try {
+    const d = await gql(`{ metaobjectByHandle(handle:{type:"ss_production_settings", handle:"main"}){ team: field(key:"team"){ value } phrases: field(key:"phrases"){ value } } }`);
+    const m = d.metaobjectByHandle;
+    if (m?.team?.value) TEAM = JSON.parse(m.team.value);
+    if (m?.phrases?.value) { const p = JSON.parse(m.phrases.value); if (p.length) KIND = p; }
+  } catch (e) { console.warn('settings', e); }
+  greet();
+}
 const pick = a => a[Math.floor(Math.random() * a.length)];
 function greet() {
   let who = '';
@@ -496,7 +493,7 @@ function greet() {
     greet();
   });
 }
-greet();
+loadSettings();
 const SOON = {
   orders: ['Orders', 'Order list, Waiting room and supplier order sheets will live here.'],
   planner: ['Planner', 'Flagged lines that need Mel, the full plan, and the Snoozed, Discontinued and Excluded lists will live here.'],
