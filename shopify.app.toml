@@ -5,11 +5,15 @@ application_url = "https://justmelwoo1.github.io/ss-production/"
 embedded = true
 
 [access_scopes]
-scopes = "read_products,read_metaobjects,write_metaobjects,read_reports"
+# Only what the app uses: product photos, stock and status (read only), sales reports
+# for the 24/48/72h sorting (read only), and the make list records (write includes read).
+scopes = "read_products,write_metaobjects,read_reports"
 
 [access.admin]
 # Lets the app page read store data straight from Shopify (no server needed)
 embedded_app_direct_api_access = true
+# Act as the logged-in staff member, with their own Shopify permissions
+direct_api_mode = "online"
 
 [auth]
 redirect_urls = [ "https://justmelwoo1.github.io/ss-production/" ]
