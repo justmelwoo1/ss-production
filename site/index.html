@@ -101,6 +101,8 @@
   body[data-stage="done"] { --stage:#B5B5B5; }
   nav button[aria-selected="true"] { border-bottom-color:var(--stage, var(--blush)); }
   .empty, .status { padding:40px 16px; color:var(--muted); font-size:14px; }
+  /* iPad and small laptops: narrower number columns so product names have room */
+  @media (min-width: 761px) and (max-width: 1180px) { .head, .row { grid-template-columns: 28px minmax(0,1fr) 92px 68px 100px 68px 140px; column-gap:12px; } .wrap { padding:20px 18px; } }
   @media (max-width: 760px) { .head { display:none; } .row { grid-template-columns: 28px 1fr 60px 70px 120px; } .row .hide-sm { display:none; } .wrap { padding:20px 16px; } }
 </style>
 </head>
