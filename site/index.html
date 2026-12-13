@@ -259,6 +259,15 @@ function inTab(l, t) {
   return t === 'flag' ? !!l.flag && !['done', 'old'].includes(l.stage) : l.stage === t;
 }
 
+// Forgiving search: every word you type must appear somewhere, in any order.
+// "pouch velour", "velour pouch" and "velour pouches" all find "Soft Velour Gift Pouch".
+function stem(w) { return w.length > 4 && w.endsWith('es') ? w.slice(0, -2) : w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w; }
+function matches(q, fields) {
+  if (!q) return true;
+  const hay = fields.filter(Boolean).join(' ').toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+  return q.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).every(w => hay.includes(stem(w)));
+}
+
 function render() {
   const q = document.getElementById('q').value.trim().toLowerCase();
   const cat = document.getElementById('cat').value;
@@ -278,7 +287,7 @@ function render() {
   document.getElementById('soldhead').textContent = sort.startsWith('h') ? 'Sold ' + sort.slice(1) + 'h' : 'Sold 7d';
   let rows = lines.filter(l => inTab(l, tab))
     .filter(l => !cat || l.product_type === cat)
-    .filter(l => !q || [l.product_title, l.variant_title, l.sku, l.finished_on, niceDate(l.finished_on)].join(' ').toLowerCase().includes(q))
+    .filter(l => matches(q, [l.product_title, l.variant_title, l.sku, l.product_type, l.finished_on, niceDate(l.finished_on)]))
     .filter(l => tab !== 'done' || !doneDate || String(l.finished_on || '').slice(0, 10) === doneDate);
   const by = {
     risk: (a, b) => (num(b.risk_per_day) || 0) - (num(a.risk_per_day) || 0),
