@@ -104,6 +104,28 @@
   /* iPad and small laptops: narrower number columns so product names have room */
   @media (min-width: 761px) and (max-width: 1180px) { .head, .row { grid-template-columns: 28px minmax(0,1fr) 92px 68px 100px 68px 140px; column-gap:12px; } .wrap { padding:20px 18px; } }
   @media (max-width: 760px) { .head { display:none; } .row { grid-template-columns: 28px 1fr 60px 70px 120px; } .row .hide-sm { display:none; } .wrap { padding:20px 16px; } }
+  .edit { grid-column:1/-1; display:grid; grid-template-columns: 120px minmax(200px,1fr) minmax(200px,1.4fr); gap:14px; align-items:end; border-top:1px solid #eedede; padding-top:14px; }
+  .edit label { display:flex; flex-direction:column; gap:6px; font-size:11px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:#777; }
+  .edit input, .edit select, .edit textarea { font:inherit; font-size:14px; font-weight:500; letter-spacing:0; text-transform:none; color:#141414; border:1px solid #ddd; background:#fff; padding:8px 10px; min-height:40px; }
+  .edit input[type=number] { font-size:20px; font-weight:800; width:100%; }
+  .edit textarea { min-height:40px; resize:vertical; }
+  .edit .acts { grid-column:1/-1; display:flex; gap:10px; }
+  .btn { height:40px; padding:0 18px; border:1px solid #141414; background:#141414; color:#fff; font:inherit; font-size:14px; font-weight:600; cursor:pointer; }
+  .btn.ghost { background:#fff; color:#141414; border-color:#ddd; }
+  @media (max-width: 760px) { .edit { grid-template-columns: 1fr; } }
+  #printout { display:none; }
+  @media print {
+    body > *:not(#printout) { display:none !important; }
+    #printout { display:block; font-family:Montserrat, Arial, sans-serif; color:#000; }
+    #printout h1 { font-size:18px; margin:0 0 4px; }
+    #printout .sub { font-size:11px; color:#555; margin-bottom:10px; }
+    #printout table { width:100%; border-collapse:collapse; font-size:11px; }
+    #printout th { text-align:left; font-size:9px; text-transform:uppercase; letter-spacing:.08em; border-bottom:1.5px solid #000; padding:4px 6px; }
+    #printout td { border-bottom:1px solid #ccc; padding:5px 6px; vertical-align:top; }
+    #printout td.n, #printout th.n { text-align:right; }
+    #printout .box { width:14px; height:14px; border:1.2px solid #000; display:inline-block; }
+    #printout tr { break-inside:avoid; }
+  }
 </style>
 </head>
 <body>
@@ -137,6 +159,7 @@
       <option value="avail">Sort: Lowest available</option>
       <option value="name">Sort: A to Z</option>
     </select>
+    <button id="printbtn" class="btn ghost" type="button">Print list</button>
   </div></div>
   <div id="prodarea">
   <div id="msg" hidden></div>
@@ -146,6 +169,7 @@
   </div>
   <div id="soon" class="soon" hidden></div>
 </div>
+<div id="printout"></div>
 <div id="lightbox" hidden role="dialog" aria-label="Product photo"><img alt="" /></div>
 <script>
 const TABS = [
@@ -271,6 +295,9 @@ function matches(q, fields) {
 }
 
 function render() {
+  const ae = document.activeElement;
+  if (ae && ae.closest && ae.closest('.edit') && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) { render.pending = true; return; }
+  render.pending = false;
   const q = document.getElementById('q').value.trim().toLowerCase();
   const cat = document.getElementById('cat').value;
   const sort = document.getElementById('sort').value;
@@ -421,6 +448,58 @@ function soldShown(l) {
   if (sort.startsWith('h')) return soldIn(l, Number(sort.slice(1)));
   return num(l.sold_7d) ?? '–';
 }
+const FLAG_REASONS = ['Low stock – please order', 'Made what we can – parts low', 'None left', 'Running out of packaging or cards', "Something's not right – check this", "Reshoot – hold, don't add to stock yet", 'Reshoot – OK to make and restock'];
+function editHtml(l) {
+  const id = esc(l.id);
+  const reasons = FLAG_REASONS.includes(l.flag) || !l.flag ? FLAG_REASONS : [l.flag, ...FLAG_REASONS];
+  return `<div class="edit" data-edit="${id}">
+    <label>Make<input type="number" min="0" step="1" inputmode="numeric" data-f="make" value="${esc(num(l.make_quantity) ?? '')}"></label>
+    <label>Flag for Mel<select data-f="flag"><option value="">No flag</option>${reasons.map(r => `<option ${r === l.flag ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
+    <label>Note<textarea rows="1" data-f="notes" placeholder="Add a note for this line">${esc(l.notes || '')}</textarea></label>
+    <div class="acts"><button class="btn" type="button" data-save="${id}">Save changes</button><button class="btn ghost" type="button" data-close="${id}">Close</button></div>
+  </div>`;
+}
+async function saveEdit(id) {
+  const l = lines.find(x => x.id === id); if (!l || busy) return;
+  if (!whoName()) { showMsg("Pick your name next to \"Who's working?\" first, so changes are signed.", true); return; }
+  const box = document.querySelector(`[data-edit="${CSS.escape(id)}"]`);
+  const val = k => box.querySelector(`[data-f="${k}"]`).value.trim();
+  const fields = [];
+  const mk = val('make');
+  if (mk !== '' && (!/^\d+$/.test(mk))) { showMsg('Make needs to be a whole number.', true); return; }
+  if (mk !== String(num(l.make_quantity) ?? '')) fields.push({ key: 'make_quantity', value: mk || '0' });
+  if (val('notes') !== (l.notes || '')) fields.push({ key: 'notes', value: val('notes') });
+  if (val('flag') !== (l.flag || '')) {
+    fields.push({ key: 'flag', value: val('flag') });
+    fields.push({ key: 'flag_by', value: val('flag') ? `${shortDay()} – ${whoName()}` : '' });
+    if (!val('flag')) fields.push({ key: 'flag_note', value: '' });
+  }
+  if (!fields.length) { showMsg('Nothing changed.'); return; }
+  busy = true; showMsg('Saving…');
+  try {
+    const d = await gql(`mutation($id:ID!,$m:MetaobjectUpdateInput!){ metaobjectUpdate(id:$id, metaobject:$m){ userErrors{ field message } } }`, { id, m: { fields } });
+    const ue = d.metaobjectUpdate.userErrors;
+    if (ue.length) throw new Error(ue.map(e => e.message).join(', '));
+    fields.forEach(x => l[x.key] = x.value);
+    showMsg(`Saved: ${shortTitle(l.product_title)}${l.variant_title && l.variant_title !== 'Default Title' ? ' – ' + l.variant_title : ''}.`);
+  } catch (e) { showMsg("Couldn't save: " + e.message, true); }
+  busy = false; render();
+}
+function printList() {
+  const rows = (window._rows || []).filter(l => tab === 'done' || (num(l.make_quantity) ?? 1) !== 0);
+  const title = TABS.find(t => t[0] === tab)[1];
+  const sortTxt = document.getElementById('sort').selectedOptions[0].textContent.replace('Sort: ', '');
+  const cat = document.getElementById('cat').value;
+  const d = new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' });
+  document.getElementById('printout').innerHTML = `<h1>${esc(title)}${cat ? ' · ' + esc(cat) : ''}</h1>
+    <div class="sub">${esc(d)} · ${rows.length} lines · ${esc(sortTxt)}</div>
+    <table><thead><tr><th></th><th>Priority</th><th>Product</th><th>Variant · SKU</th><th class="n">Avail</th><th class="n">Make</th><th>Note</th></tr></thead><tbody>
+    ${rows.map(l => { const av = live[l.variant] ? live[l.variant].available : num(l.available); return `<tr><td><span class="box"></span></td><td>${esc(l.priority || '')}</td><td>${esc(shortTitle(l.product_title))}</td><td>${esc([l.variant_title !== 'Default Title' ? l.variant_title : '', l.sku].filter(Boolean).join(' · '))}</td><td class="n">${av ?? ''}</td><td class="n"><b>${num(l.make_quantity) ?? ''}</b></td><td>${esc(l.notes || '')}</td></tr>`; }).join('')}
+    </tbody></table>`;
+  window.print();
+}
+document.getElementById('printbtn').addEventListener('click', printList);
+
 function rowHtml(l) {
   const av = live[l.variant] ? live[l.variant].available : num(l.available), open = openId === l.id;
   const pri = l.priority || '';
@@ -455,6 +534,7 @@ function rowHtml(l) {
       ${l.flag ? `<div><div class="k">Flag</div><div class="v" style="font-size:14px">${esc(l.flag)}</div><div class="s">${esc(l.flag_note || '')} ${esc(l.flag_by || '')}</div></div>` : ''}
       ${l.notes ? `<div style="grid-column:1/-1"><div class="k">Note</div><div class="s" style="color:#141414;font-size:14px">${esc(l.notes)}</div></div>` : ''}
       ${l.finished_on ? `<div><div class="k">Finished</div><div class="s" style="color:#141414">${esc(l.finished_on)}</div></div>` : ''}
+      ${l.stage !== 'done' ? editHtml(l) : ''}
     </div>`;
   }
   return html;
@@ -464,8 +544,9 @@ document.getElementById('tabs').addEventListener('click', e => { const b = e.tar
 function openZoom(el) { const lb = document.getElementById('lightbox'); lb.querySelector('img').src = el.dataset.big; lb.querySelector('img').alt = el.alt.replace('Show larger photo of ', ''); lb.hidden = false; }
 document.getElementById('lightbox').addEventListener('click', () => document.getElementById('lightbox').hidden = true);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.getElementById('lightbox').hidden = true; });
-document.getElementById('list').addEventListener('click', e => { const z = e.target.closest('.zoom'); if (z) { e.stopPropagation(); openZoom(z); return; } if (e.target.closest('select, input')) return; const r = e.target.closest('.row'); if (r) { openId = openId === r.dataset.id ? null : r.dataset.id; render(); } });
+document.getElementById('list').addEventListener('click', e => { const z = e.target.closest('.zoom'); if (z) { e.stopPropagation(); openZoom(z); return; } const sv = e.target.closest('[data-save]'); if (sv) { saveEdit(sv.dataset.save); return; } const cl = e.target.closest('[data-close]'); if (cl) { openId = null; render(); return; } if (e.target.closest('select, input, textarea, .edit')) return; const r = e.target.closest('.row'); if (r) { openId = openId === r.dataset.id ? null : r.dataset.id; render(); } });
 document.getElementById('list').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('row')) { e.preventDefault(); e.target.click(); } });
+document.getElementById('list').addEventListener('focusout', () => setTimeout(() => { if (render.pending) render(); }, 200));
 document.getElementById('list').addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.tick) { ticked[t.dataset.tick] = t.checked; renderBulk(window._rows || []); return; }
