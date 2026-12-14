@@ -157,8 +157,10 @@
       <option value="h72">Sort: Most sold 72 hours</option>
       <option value="sold">Sort: Most sold 7 days</option>
       <option value="avail">Sort: Lowest available</option>
+      <option value="oldest">Sort: Oldest first</option>
       <option value="name">Sort: A to Z</option>
     </select>
+    <select id="age" aria-label="Show" hidden><option value="">Show: All lines</option><option value="old">Show: Stock added over a week ago</option></select>
     <button id="printbtn" class="btn ghost" type="button">Print list</button>
   </div></div>
   <div id="prodarea">
@@ -294,6 +296,19 @@ function matches(q, fields) {
   return q.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).every(w => hay.includes(stem(w)));
 }
 
+const MONTHS = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+// Day the stock went in: from "15 added 3 Dec – Jess" / "moved 25 Nov", else pulled_on, else added_on
+function addedDay(l) {
+  const m = String(l.stock_added_note || '').match(/(\d{1,2}) (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i);
+  if (m) {
+    const now = new Date(); let y = now.getFullYear(); const mo = MONTHS.indexOf(m[2].toLowerCase());
+    if (mo > now.getMonth()) y--;
+    return dayNum(`${y}-${String(mo + 1).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`);
+  }
+  if (l.pulled_on) return dayNum(l.pulled_on);
+  if (l.added_on) return dayNum(l.added_on);
+  return TODAY;
+}
 function render() {
   const ae = document.activeElement;
   if (ae && ae.closest && ae.closest('.edit') && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) { render.pending = true; return; }
@@ -304,6 +319,8 @@ function render() {
   const doneDate = document.getElementById('doneDate').value;
   const isDone = tab === 'done';
   document.getElementById('doneDate').hidden = !isDone;
+  const ageSel = document.getElementById('age'); ageSel.hidden = tab !== 'prod';
+  if (tab === 'prod') { const nOld = lines.filter(l => inTab(l, 'prod') && TODAY - addedDay(l) > 7).length; ageSel.options[1].textContent = `Show: Stock added over a week ago (${nOld})`; }
   document.getElementById('sort').hidden = isDone;
   document.getElementById('view').hidden = isDone;
   document.querySelector('#prodarea .head').hidden = isDone;
@@ -316,7 +333,8 @@ function render() {
   document.getElementById('soldhead').textContent = sort.startsWith('h') ? 'Sold ' + sort.slice(1) + 'h' : 'Sold 7d';
   let rows = lines.filter(l => inTab(l, tab))
     .filter(l => !cat || l.product_type === cat)
-    .filter(l => matches(q, [l.product_title, l.variant_title, l.sku, l.product_type, l.finished_on, niceDate(l.finished_on)]))
+    .filter(l => tab !== 'prod' || document.getElementById('age').value !== 'old' || TODAY - addedDay(l) > 7)
+    .filter(l => matches(q, [l.product_title, l.variant_title, l.sku, l.product_type, l.finished_on, niceDate(l.finished_on), l.stock_added_note, l.pulled_by]))
     .filter(l => tab !== 'done' || !doneDate || String(l.finished_on || '').slice(0, 10) === doneDate);
   const by = {
     risk: (a, b) => (num(b.risk_per_day) || 0) - (num(a.risk_per_day) || 0),
@@ -325,10 +343,11 @@ function render() {
     h48: (a, b) => soldIn(b, 48) - soldIn(a, 48),
     h72: (a, b) => soldIn(b, 72) - soldIn(a, 72),
     avail: (a, b) => (live[a.variant]?.available ?? num(a.available) ?? 9999) - (live[b.variant]?.available ?? num(b.available) ?? 9999),
+    oldest: (a, b) => addedDay(a) - addedDay(b),
     name: (a, b) => String(a.product_title).localeCompare(String(b.product_title)),
   }[sort];
   if (tab === 'done') rows.sort((a, b) => String(b.finished_on).localeCompare(String(a.finished_on)));
-  else rows.sort((a, b) => (sort === 'name' || sort.startsWith('h') || sort === 'sold' ? 0 : (PRI[a.priority] ?? 4) - (PRI[b.priority] ?? 4)) || by(a, b));
+  else rows.sort((a, b) => (sort === 'name' || sort.startsWith('h') || sort === 'sold' || sort === 'oldest' ? 0 : (PRI[a.priority] ?? 4) - (PRI[b.priority] ?? 4)) || by(a, b));
   renderBulk(rows);
   window._rows = rows;
   const el0 = document.getElementById('list');
@@ -557,7 +576,7 @@ document.getElementById('bulk').addEventListener('change', e => {
 });
 document.getElementById('bulk').addEventListener('click', e => { if (e.target.id === 'untick') { ticked = {}; render(); } });
 document.getElementById('tickall').addEventListener('change', e => { (window._rows || []).forEach(l => ticked[l.id] = e.target.checked); render(); });
-['q', 'cat', 'sort', 'doneDate', 'view'].forEach(id => document.getElementById(id).addEventListener('input', render));
+['q', 'cat', 'sort', 'doneDate', 'view', 'age'].forEach(id => document.getElementById(id).addEventListener('input', render));
 
 let TEAM = [];
 const OPENERS = ['Hey {n}', 'Hey lovely {n}', "Glad you're back, {n}", 'Hi {n}'];
