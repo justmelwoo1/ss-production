@@ -123,6 +123,8 @@
   .addrow .stock { text-align:right; font-weight:700; }
   .addrow .on { font-size:12px; color:var(--muted); }
   @media (max-width: 760px) { .addrow { grid-template-columns: 48px 1fr 70px; } .addrow .stock { display:none; } .addrow .go { grid-column: 2 / -1; } }
+  .qclear { border:0; background:#f2eeee; color:#141414; font:inherit; font-size:13px; font-weight:600; padding:6px 10px; cursor:pointer; white-space:nowrap; }
+  .qclear:hover { background:#e9e2e2; }
   #printout { display:none; }
   @media print {
     body > *:not(#printout) { display:none !important; }
@@ -156,7 +158,7 @@
   </div>
   <div id="prodtop"><nav id="tabs" role="tablist" aria-label="Stages"></nav>
   <div class="tools">
-    <label class="search"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" placeholder="Search, or find any product to add" aria-label="Search this list" /></label>
+    <label class="search"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" placeholder="Search, or find any product to add" aria-label="Search this list" /><button type="button" id="qclear" class="qclear" aria-label="Clear search" hidden>Clear ×</button></label>
     <input type="date" id="doneDate" aria-label="Made on date" hidden />
     <select id="view" aria-label="Layout"><option value="all">Full list</option><option value="cat">By category</option></select>
     <select id="cat" aria-label="Category"><option value="">All categories</option></select>
@@ -539,7 +541,13 @@ document.getElementById('printbtn').addEventListener('click', printList);
 let addFound = [];
 function addTarget() { return tab === 'prep' ? 'prep' : 'make'; }
 let addTimer = null, addSeq = 0;
-document.getElementById('q').addEventListener('input', () => { clearTimeout(addTimer); addTimer = setTimeout(storeSearch, 450); });
+function syncClear() { document.getElementById('qclear').hidden = !document.getElementById('q').value; }
+document.getElementById('qclear').addEventListener('click', () => {
+  const q = document.getElementById('q'); q.value = ''; syncClear();
+  document.getElementById('addpanel').hidden = true; addFound = []; render(); q.focus();
+});
+document.getElementById('q').addEventListener('keydown', e => { if (e.key === 'Escape') document.getElementById('qclear').click(); });
+document.getElementById('q').addEventListener('input', () => { syncClear(); clearTimeout(addTimer); addTimer = setTimeout(storeSearch, 450); });
 document.getElementById('tabs').addEventListener('click', () => setTimeout(storeSearch, 0));
 async function storeSearch() {
   const term = document.getElementById('q').value.trim();
