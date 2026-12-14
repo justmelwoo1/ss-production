@@ -113,7 +113,7 @@
   .btn { height:40px; padding:0 18px; border:1px solid #141414; background:#141414; color:#fff; font:inherit; font-size:14px; font-weight:600; cursor:pointer; }
   .btn.ghost { background:#fff; color:#141414; border-color:#ddd; }
   @media (max-width: 760px) { .edit { grid-template-columns: 1fr; } }
-  #addpanel { border:1px solid var(--line); background:#fdfafa; padding:16px; margin:0 0 16px; }
+  #addpanel { margin:8px 0 16px; } #addresults { padding:0 16px; }
   #addpanel .addbar { display:flex; gap:10px; flex-wrap:wrap; }
   #addpanel .addbar input { flex:1 1 260px; height:44px; border:1px solid #ddd; padding:0 14px; font:inherit; font-size:14px; }
   .addrow { display:grid; grid-template-columns: 56px minmax(0,1fr) 80px 90px auto; gap:12px; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); }
@@ -156,7 +156,7 @@
   </div>
   <div id="prodtop"><nav id="tabs" role="tablist" aria-label="Stages"></nav>
   <div class="tools">
-    <label class="search"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" placeholder="Search this list" aria-label="Search this list" /></label>
+    <label class="search"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" placeholder="Search, or find any product to add" aria-label="Search this list" /></label>
     <input type="date" id="doneDate" aria-label="Made on date" hidden />
     <select id="view" aria-label="Layout"><option value="all">Full list</option><option value="cat">By category</option></select>
     <select id="cat" aria-label="Category"><option value="">All categories</option></select>
@@ -172,18 +172,14 @@
       <option value="name">Sort: A to Z</option>
     </select>
     <select id="age" aria-label="Show" hidden><option value="">Show: All lines</option><option value="old">Show: Stock added over a week ago</option></select>
-    <button id="addbtn" class="btn" type="button">+ Add a product</button>
     <button id="printbtn" class="btn ghost" type="button">Print list</button>
   </div></div>
   <div id="prodarea">
-  <div id="addpanel" hidden>
-    <form class="addbar" id="addform"><input id="addq" placeholder="Search any product, e.g. velour pouch or 12643" aria-label="Search products to add" autocomplete="off"><button class="btn" type="submit">Search</button><button class="btn ghost" type="button" id="addclose">Close</button></form>
-    <div id="addresults"></div>
-  </div>
   <div id="msg" hidden></div>
   <div id="bulk" class="bulk" hidden></div>
   <div class="head"><input type="checkbox" id="tickall" aria-label="Tick all" class="tick" /><span>Product</span><span class="r">Available</span><span class="r" id="soldhead">Sold 7d</span><span class="r">At risk / day</span><span class="c">Make</span><span></span></div>
   <div id="list"><div class="status">Loading the make list…</div></div>
+  <div id="addpanel" hidden><div class="group" id="addhead"></div><div id="addresults"></div></div>
   </div>
   <div id="soon" class="soon" hidden></div>
 </div>
@@ -340,7 +336,7 @@ function render() {
   document.getElementById('sort').hidden = isDone;
   document.getElementById('view').hidden = isDone;
   document.querySelector('#prodarea .head').hidden = isDone;
-  document.getElementById('q').placeholder = isDone ? 'Search by product or date, e.g. 5 Dec' : 'Search this list';
+  document.getElementById('q').placeholder = isDone ? 'Search by product or date, e.g. 5 Dec' : (tab === 'prod' ? 'Search this list' : 'Search, or find any product to add');
   document.getElementById('tabs').innerHTML = TABS.map(([k, label]) => k === 'done'
     ? `<button class="minor" role="tab" aria-selected="${k === tab}" data-tab="${k}">${label}<span class="n">${lines.filter(l => inTab(l, k)).length}</span></button>`
     : `<button role="tab" aria-selected="${k === tab}" data-tab="${k}"><img class="heart" src="https://cdn.shopify.com/s/files/1/1036/0101/files/SS-Favicon-Striped-Heart-2026.png?v=1795657432" alt="">${label}<span class="n">${lines.filter(l => inTab(l, k)).length}</span></button>`).join('');
@@ -385,7 +381,7 @@ function render() {
     return rows.indexOf(groups[a][0]) - rows.indexOf(groups[b][0]);
   });
   const el = document.getElementById('list');
-  if (!rows.length) { el.innerHTML = '<div class="empty">Nothing here right now.</div>'; return; }
+  if (!rows.length) { el.innerHTML = '<div class="empty">' + (document.getElementById('q').value.trim() ? 'Not on this list.' : 'Nothing here right now.') + '</div>'; return; }
   if (document.getElementById('view').value === 'all') { el.innerHTML = rows.map(rowHtml).join(''); return; }
   el.innerHTML = order.map(g => `<div class="group">${esc(g)} · ${groups[g].length}</div>` + groups[g].map(rowHtml).join('')).join('');
 }
@@ -542,17 +538,17 @@ document.getElementById('printbtn').addEventListener('click', printList);
 // ---- Search any product and add it to the Make list or Prep table ----
 let addFound = [];
 function addTarget() { return tab === 'prep' ? 'prep' : 'make'; }
-document.getElementById('addbtn').addEventListener('click', () => {
-  const p = document.getElementById('addpanel'); p.hidden = !p.hidden;
-  if (!p.hidden) { if (tab !== 'make' && tab !== 'prep') { tab = 'make'; render(); } document.getElementById('addq').focus(); }
-});
-document.getElementById('addclose').addEventListener('click', () => { document.getElementById('addpanel').hidden = true; });
-document.getElementById('addform').addEventListener('submit', async e => {
-  e.preventDefault();
-  const term = document.getElementById('addq').value.trim();
-  const out = document.getElementById('addresults');
-  if (!term) return;
-  out.innerHTML = '<div class="status">Searching…</div>';
+let addTimer = null, addSeq = 0;
+document.getElementById('q').addEventListener('input', () => { clearTimeout(addTimer); addTimer = setTimeout(storeSearch, 450); });
+document.getElementById('tabs').addEventListener('click', () => setTimeout(storeSearch, 0));
+async function storeSearch() {
+  const term = document.getElementById('q').value.trim();
+  const panel = document.getElementById('addpanel'), out = document.getElementById('addresults');
+  if (term.length < 2 || !(tab === 'make' || tab === 'prep')) { panel.hidden = true; addFound = []; return; }
+  const seq = ++addSeq;
+  panel.hidden = false;
+  document.getElementById('addhead').textContent = `Add from the store · matching “${term}”`;
+  out.innerHTML = '<div class="status" style="padding:16px 0">Searching the store…</div>';
   // every word must match, any order; plurals forgiven; numbers also match SKUs
   const words = term.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
   const V = `id title sku inventoryQuantity media(first:1){ nodes{ preview{ image{ url(transform:{maxWidth:120}) } } } }`;
@@ -573,12 +569,13 @@ document.getElementById('addform').addEventListener('submit', async e => {
     addFound = found.filter(n => n.product?.status !== 'ARCHIVED')
       .filter(n => matches(term, [n.product.title, n.title, n.sku, n.product.productType]))
       .slice(0, 60);
+    if (seq !== addSeq) return;
     renderAdd();
-  } catch (err) { out.innerHTML = `<div class="empty">Search didn't work: ${esc(err.message)}</div>`; }
-});
+  } catch (err) { if (seq === addSeq) out.innerHTML = `<div class="empty">Search didn't work: ${esc(err.message)}</div>`; }
+}
 function renderAdd() {
   const out = document.getElementById('addresults');
-  if (!addFound.length) { out.innerHTML = '<div class="empty">Nothing found. Try fewer words.</div>'; return; }
+  if (!addFound.length) { out.innerHTML = '<div class="empty" style="padding:16px 0">Nothing else in the store matches. Try fewer words.</div>'; return; }
   const dest = addTarget() === 'prep' ? 'Prep table' : 'Make list';
   const stageName = { make: 'Make list', prep: 'Prep table', prod: 'Production' };
   out.innerHTML = addFound.map(n => {
