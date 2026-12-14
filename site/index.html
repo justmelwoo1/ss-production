@@ -527,12 +527,12 @@ function rowHtml(l) {
   if (open) {
     const w = num(l.sold_window), s7 = num(l.sold_7d);
     html += `<div class="detail">
-      <div><div class="k">Make</div><div class="v big">${num(l.make_quantity) ?? '–'}</div><div class="s">${av !== null && av !== undefined ? av + ' available now' : ''}</div></div>
+      ${l.stage === 'done' ? `<div><div class="k">Make</div><div class="v big">${num(l.make_quantity) ?? '–'}</div></div>` : ''}
       <div><div class="k">Sold last 56 days</div><div class="v">${w ?? '–'}</div><div class="s">${w !== null ? 'about ' + (w / 56).toFixed(1) + ' a day' : ''}</div></div>
       <div><div class="k">Sold last 7 days</div><div class="v">${s7 ?? '–'}</div><div class="s">${s7 !== null ? 'about ' + (s7 / 7).toFixed(1) + ' a day' : ''}</div></div>
       <div><div class="k">Added to list</div><div class="v small">${esc(longDate(l.added_on) || '–')}</div><div class="s">${l.pulled_by && l.pulled_by !== '-' ? 'Pulled ' + esc(l.pulled_by) : 'Not pulled yet'}</div></div>
       ${l.flag ? `<div><div class="k">Flag</div><div class="v" style="font-size:14px">${esc(l.flag)}</div><div class="s">${esc(l.flag_note || '')} ${esc(l.flag_by || '')}</div></div>` : ''}
-      ${l.notes ? `<div style="grid-column:1/-1"><div class="k">Note</div><div class="s" style="color:#141414;font-size:14px">${esc(l.notes)}</div></div>` : ''}
+      ${l.notes && l.stage === 'done' ? `<div style="grid-column:1/-1"><div class="k">Note</div><div class="s" style="color:#141414;font-size:14px">${esc(l.notes)}</div></div>` : ''}
       ${l.finished_on ? `<div><div class="k">Finished</div><div class="s" style="color:#141414">${esc(l.finished_on)}</div></div>` : ''}
       ${l.stage !== 'done' ? editHtml(l) : ''}
     </div>`;
