@@ -113,6 +113,16 @@
   .btn { height:40px; padding:0 18px; border:1px solid #141414; background:#141414; color:#fff; font:inherit; font-size:14px; font-weight:600; cursor:pointer; }
   .btn.ghost { background:#fff; color:#141414; border-color:#ddd; }
   @media (max-width: 760px) { .edit { grid-template-columns: 1fr; } }
+  #addpanel { border:1px solid var(--line); background:#fdfafa; padding:16px; margin:0 0 16px; }
+  #addpanel .addbar { display:flex; gap:10px; flex-wrap:wrap; }
+  #addpanel .addbar input { flex:1 1 260px; height:44px; border:1px solid #ddd; padding:0 14px; font:inherit; font-size:14px; }
+  .addrow { display:grid; grid-template-columns: 56px minmax(0,1fr) 80px 90px auto; gap:12px; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); }
+  .addrow:last-child { border-bottom:0; }
+  .addrow img, .addrow .thumb { width:56px; height:56px; object-fit:cover; background:#f3f3f3; }
+  .addrow input { width:100%; height:40px; border:1px solid #ddd; padding:0 8px; font:inherit; font-size:16px; font-weight:700; text-align:center; }
+  .addrow .stock { text-align:right; font-weight:700; }
+  .addrow .on { font-size:12px; color:var(--muted); }
+  @media (max-width: 760px) { .addrow { grid-template-columns: 48px 1fr 70px; } .addrow .stock { display:none; } .addrow .go { grid-column: 2 / -1; } }
   #printout { display:none; }
   @media print {
     body > *:not(#printout) { display:none !important; }
@@ -162,9 +172,14 @@
       <option value="name">Sort: A to Z</option>
     </select>
     <select id="age" aria-label="Show" hidden><option value="">Show: All lines</option><option value="old">Show: Stock added over a week ago</option></select>
+    <button id="addbtn" class="btn" type="button">+ Add a product</button>
     <button id="printbtn" class="btn ghost" type="button">Print list</button>
   </div></div>
   <div id="prodarea">
+  <div id="addpanel" hidden>
+    <form class="addbar" id="addform"><input id="addq" placeholder="Search any product, e.g. velour pouch or 12643" aria-label="Search products to add" autocomplete="off"><button class="btn" type="submit">Search</button><button class="btn ghost" type="button" id="addclose">Close</button></form>
+    <div id="addresults"></div>
+  </div>
   <div id="msg" hidden></div>
   <div id="bulk" class="bulk" hidden></div>
   <div class="head"><input type="checkbox" id="tickall" aria-label="Tick all" class="tick" /><span>Product</span><span class="r">Available</span><span class="r" id="soldhead">Sold 7d</span><span class="r">At risk / day</span><span class="c">Make</span><span></span></div>
@@ -523,6 +538,93 @@ function printList() {
   window.print();
 }
 document.getElementById('printbtn').addEventListener('click', printList);
+
+// ---- Search any product and add it to the Make list or Prep table ----
+let addFound = [];
+function addTarget() { return tab === 'prep' ? 'prep' : 'make'; }
+document.getElementById('addbtn').addEventListener('click', () => {
+  const p = document.getElementById('addpanel'); p.hidden = !p.hidden;
+  if (!p.hidden) { if (tab !== 'make' && tab !== 'prep') { tab = 'make'; render(); } document.getElementById('addq').focus(); }
+});
+document.getElementById('addclose').addEventListener('click', () => { document.getElementById('addpanel').hidden = true; });
+document.getElementById('addform').addEventListener('submit', async e => {
+  e.preventDefault();
+  const term = document.getElementById('addq').value.trim();
+  const out = document.getElementById('addresults');
+  if (!term) return;
+  out.innerHTML = '<div class="status">Searching…</div>';
+  // every word must match, any order; plurals forgiven; numbers also match SKUs
+  const words = term.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const V = `id title sku inventoryQuantity media(first:1){ nodes{ preview{ image{ url(transform:{maxWidth:120}) } } } }`;
+  const P = `id title productType status featuredMedia{ preview{ image{ url(transform:{maxWidth:120}) } } }`;
+  const nums = words.filter(w => /^\d+$/.test(w));
+  try {
+    const getProducts = async q => q ? (await gql(`query($q:String!){ products(first:15, query:$q){ nodes{ ${P} variants(first:50){ nodes{ ${V} } } } } }`, { q })).products.nodes : [];
+    // all words in the title first; if nothing, any word (variant words like "pink" or "54mm" then narrow it down)
+    const tw = words.filter(w => !/^\d+$/.test(w));
+    let prods = [];
+    for (let k = tw.length; k >= 1 && !prods.length; k--) prods = await getProducts(tw.slice(0, k).map(w => `title:*${stem(w)}*`).join(' '));
+    const found = [];
+    prods.forEach(p => p.variants.nodes.forEach(v => found.push({ ...v, product: p })));
+    if (nums.length) {
+      const d = await gql(`query($q:String!){ productVariants(first:25, query:$q){ nodes{ ${V} product{ ${P} } } } }`, { q: nums.map(n => `sku:${n}*`).join(' OR ') });
+      d.productVariants.nodes.forEach(v => { if (!found.some(f => f.id === v.id)) found.push(v); });
+    }
+    addFound = found.filter(n => n.product?.status !== 'ARCHIVED')
+      .filter(n => matches(term, [n.product.title, n.title, n.sku, n.product.productType]))
+      .slice(0, 60);
+    renderAdd();
+  } catch (err) { out.innerHTML = `<div class="empty">Search didn't work: ${esc(err.message)}</div>`; }
+});
+function renderAdd() {
+  const out = document.getElementById('addresults');
+  if (!addFound.length) { out.innerHTML = '<div class="empty">Nothing found. Try fewer words.</div>'; return; }
+  const dest = addTarget() === 'prep' ? 'Prep table' : 'Make list';
+  const stageName = { make: 'Make list', prep: 'Prep table', prod: 'Production' };
+  out.innerHTML = addFound.map(n => {
+    const cur = lines.find(l => l.variant === n.id && stageName[l.stage]);
+    const img = n.media?.nodes?.[0]?.preview?.image?.url || n.product.featuredMedia?.preview?.image?.url || '';
+    const vt = n.title && n.title !== 'Default Title' ? n.title : '';
+    return `<div class="addrow">
+      ${img ? `<img src="${esc(img)}" alt="">` : '<div class="thumb"></div>'}
+      <div style="min-width:0"><div class="name">${esc(shortTitle(n.product.title))}</div><div class="meta"><span>${esc([vt, n.sku].filter(Boolean).join(' · '))}</span> ${listChip(status[n.id])}</div>
+        ${cur ? `<div class="on">Already on the ${stageName[cur.stage]}</div>` : ''}</div>
+      <div class="stock">${n.inventoryQuantity ?? '–'}<div class="on">available</div></div>
+      <label><span class="on">Make</span><input type="number" min="1" inputmode="numeric" value="15" data-addqty="${esc(n.id)}"></label>
+      <div class="go">${cur ? '' : `<button class="btn" type="button" data-add="${esc(n.id)}">Add to ${dest}</button>`}</div>
+    </div>`;
+  }).join('');
+}
+document.getElementById('addresults').addEventListener('click', async e => {
+  const b = e.target.closest('[data-add]'); if (!b || busy) return;
+  if (!whoName()) { showMsg("Pick your name next to \"Who's working?\" first, so it's signed.", true); return; }
+  const n = addFound.find(x => x.id === b.dataset.add); if (!n) return;
+  const qty = Math.max(1, parseInt(document.querySelector(`[data-addqty="${CSS.escape(n.id)}"]`).value, 10) || 15);
+  const toPrep = addTarget() === 'prep';
+  const by = `${shortDay()} – ${whoName()}`;
+  const sold7 = soldIn({ variant: n.id }, 168);
+  const fields = [
+    ['product_title', n.product.title || ''], ['variant_title', n.title || ''], ['sku', n.sku || ''], ['variant', n.id],
+    ['make_quantity', String(qty)], ['available', String(n.inventoryQuantity ?? 0)], ['priority', toPrep ? 'Medium' : 'High'],
+    ['product_id', n.product.id], ['product_type', n.product.productType || ''], ['added_on', todayIso()],
+    ['on_table', toPrep ? 'true' : 'false'], ['made', 'false'], ['special_making', 'false'], ['stock_added', 'false'], ['stock_added_note', '-'],
+    ['finished_on', ''], ['flag', ''], ['urgent_manual', 'false'], ['sold_7d', String(sold7)],
+    ['pulled_by', toPrep ? by : '-'], ...(toPrep ? [['pulled_on', todayIso()]] : []),
+    ['notes', `Added by ${whoName()} ${shortDay()}`],
+  ].map(([key, value]) => ({ key, value }));
+  busy = true; b.disabled = true; showMsg('Adding…');
+  try {
+    const d = await gql(`mutation($h:MetaobjectHandleInput!,$m:MetaobjectUpsertInput!){ metaobjectUpsert(handle:$h, metaobject:$m){ metaobject{ id } userErrors{ field message } } }`,
+      { h: { type: 'sidekick_manufacturing_sheet_item', handle: 'variant-' + n.id.split('/').pop() }, m: { fields } });
+    const ue = d.metaobjectUpsert.userErrors; if (ue.length) throw new Error(ue.map(x => x.message).join(', '));
+    const f = {}; fields.forEach(x => f[x.key] = x.value); f.id = d.metaobjectUpsert.metaobject.id; f.stage = stageOf(f);
+    lines = lines.filter(l => l.id !== f.id).concat(f);
+    live[n.id] = { available: n.inventoryQuantity, active: true, img: n.media?.nodes?.[0]?.preview?.image?.url || n.product.featuredMedia?.preview?.image?.url || '', big: '' };
+    showMsg(`Added to the ${toPrep ? 'Prep table' : 'Make list'}: ${shortTitle(n.product.title)}${n.title && n.title !== 'Default Title' ? ' – ' + n.title : ''} (make ${qty}).`);
+    renderAdd();
+  } catch (err) { showMsg("Couldn't add it: " + err.message, true); b.disabled = false; }
+  busy = false; render();
+});
 
 // Which list a product is on (Orders or set aside), in plain words
 function listChip(st) {
