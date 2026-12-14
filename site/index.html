@@ -157,6 +157,7 @@
       <option value="h72">Sort: Most sold 72 hours</option>
       <option value="sold">Sort: Most sold 7 days</option>
       <option value="avail">Sort: Lowest available</option>
+      <option value="pri">Sort: Priority (Urgent first)</option>
       <option value="oldest">Sort: Oldest first</option>
       <option value="name">Sort: A to Z</option>
     </select>
@@ -343,11 +344,12 @@ function render() {
     h48: (a, b) => soldIn(b, 48) - soldIn(a, 48),
     h72: (a, b) => soldIn(b, 72) - soldIn(a, 72),
     avail: (a, b) => (live[a.variant]?.available ?? num(a.available) ?? 9999) - (live[b.variant]?.available ?? num(b.available) ?? 9999),
+    pri: (a, b) => (num(b.risk_per_day) || 0) - (num(a.risk_per_day) || 0),
     oldest: (a, b) => addedDay(a) - addedDay(b),
     name: (a, b) => String(a.product_title).localeCompare(String(b.product_title)),
   }[sort];
   if (tab === 'done') rows.sort((a, b) => String(b.finished_on).localeCompare(String(a.finished_on)));
-  else rows.sort((a, b) => (sort === 'name' || sort.startsWith('h') || sort === 'sold' || sort === 'oldest' ? 0 : (PRI[priOf(a)] ?? 4) - (PRI[priOf(b)] ?? 4)) || by(a, b));
+  else rows.sort((a, b) => (sort === 'pri' ? (PRI[priOf(a)] ?? 4) - (PRI[priOf(b)] ?? 4) : 0) || by(a, b));
   renderBulk(rows);
   window._rows = rows;
   const el0 = document.getElementById('list');
@@ -365,8 +367,7 @@ function render() {
   rows.forEach(l => (groups[l.product_type || 'Other'] ||= []).push(l));
   const order = Object.keys(groups).sort((a, b) => {
     if (sort.startsWith('h')) { const h = Number(sort.slice(1)); const best = g => Math.max(...groups[g].map(l => soldIn(l, h))); return best(b) - best(a) || a.localeCompare(b); }
-    const top = g => Math.min(...groups[g].map(l => PRI[priOf(l)] ?? 4));
-    return top(a) - top(b) || a.localeCompare(b);
+    return rows.indexOf(groups[a][0]) - rows.indexOf(groups[b][0]);
   });
   const el = document.getElementById('list');
   if (!rows.length) { el.innerHTML = '<div class="empty">Nothing here right now.</div>'; return; }
