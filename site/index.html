@@ -104,7 +104,7 @@
   /* iPad and small laptops: narrower number columns so product names have room */
   @media (min-width: 761px) and (max-width: 1180px) { .head, .row { grid-template-columns: 28px minmax(0,1fr) 92px 68px 100px 68px 140px; column-gap:12px; } .wrap { padding:20px 18px; } }
   @media (max-width: 760px) { .head { display:none; } .row { grid-template-columns: 28px 1fr 60px 70px 120px; } .row .hide-sm { display:none; } .wrap { padding:20px 16px; } }
-  .edit { grid-column:1/-1; display:grid; grid-template-columns: 120px minmax(200px,1fr) minmax(200px,1.4fr); gap:14px; align-items:end; border-top:1px solid #eedede; padding-top:14px; }
+  .edit { grid-column:1/-1; display:grid; grid-template-columns: 110px 150px minmax(180px,1fr) minmax(200px,1.4fr); gap:14px; align-items:end; border-top:1px solid #eedede; padding-top:14px; }
   .edit label { display:flex; flex-direction:column; gap:6px; font-size:11px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:#777; }
   .edit input, .edit select, .edit textarea { font:inherit; font-size:14px; font-weight:500; letter-spacing:0; text-transform:none; color:#141414; border:1px solid #ddd; background:#fff; padding:8px 10px; min-height:40px; }
   .edit input[type=number] { font-size:20px; font-weight:800; width:100%; }
@@ -347,7 +347,7 @@ function render() {
     name: (a, b) => String(a.product_title).localeCompare(String(b.product_title)),
   }[sort];
   if (tab === 'done') rows.sort((a, b) => String(b.finished_on).localeCompare(String(a.finished_on)));
-  else rows.sort((a, b) => (sort === 'name' || sort.startsWith('h') || sort === 'sold' || sort === 'oldest' ? 0 : (PRI[a.priority] ?? 4) - (PRI[b.priority] ?? 4)) || by(a, b));
+  else rows.sort((a, b) => (sort === 'name' || sort.startsWith('h') || sort === 'sold' || sort === 'oldest' ? 0 : (PRI[priOf(a)] ?? 4) - (PRI[priOf(b)] ?? 4)) || by(a, b));
   renderBulk(rows);
   window._rows = rows;
   const el0 = document.getElementById('list');
@@ -365,7 +365,7 @@ function render() {
   rows.forEach(l => (groups[l.product_type || 'Other'] ||= []).push(l));
   const order = Object.keys(groups).sort((a, b) => {
     if (sort.startsWith('h')) { const h = Number(sort.slice(1)); const best = g => Math.max(...groups[g].map(l => soldIn(l, h))); return best(b) - best(a) || a.localeCompare(b); }
-    const top = g => Math.min(...groups[g].map(l => PRI[l.priority] ?? 4));
+    const top = g => Math.min(...groups[g].map(l => PRI[priOf(l)] ?? 4));
     return top(a) - top(b) || a.localeCompare(b);
   });
   const el = document.getElementById('list');
@@ -377,8 +377,8 @@ function render() {
 const SEND = [['parts', 'Out of parts: send to Orders'], ['stock', 'Out of stock: send to Orders']];
 const ASIDE = [['snooze', 'Snooze'], ['discontinued', 'Discontinue'], ['exclude', 'Exclude']];
 const MOVES = {
-  make: [['toprep', 'To Prep table'], ['toproduction', 'To Production'], ['done', 'Made & put away'], ...SEND, ...ASIDE],
-  prep: [['tomake', 'Back to Make list'], ['toproduction', 'To Production'], ['done', 'Made & put away'], ...SEND, ...ASIDE],
+  make: [['toprep', 'To Prep table'], ['toproduction', 'Stock added: to Production'], ['done', 'Made & put away (premade)'], ...SEND, ...ASIDE],
+  prep: [['tomake', 'Back to Make list'], ['toproduction', 'Stock added: to Production'], ['done', 'Made & put away'], ...SEND, ...ASIDE],
   prod: [['toprep', 'Back to Prep table'], ['tomake', 'Back to Make list'], ['done', 'Made & put away'], ...SEND, ...ASIDE],
   done: [['tomake', 'Put back on Make list'], ['toprep', 'Put back on Prep table'], ['toproduction', 'Put back on Production']],
 };
@@ -467,12 +467,15 @@ function soldShown(l) {
   if (sort.startsWith('h')) return soldIn(l, Number(sort.slice(1)));
   return num(l.sold_7d) ?? '–';
 }
+// Marked urgent by the team beats the planner's priority (same rule as the planner)
+function priOf(l) { return l.urgent_manual === 'true' ? 'Urgent' : (l.priority || ''); }
 const FLAG_REASONS = ['Low stock – please order', 'Made what we can – parts low', 'None left', 'Running out of packaging or cards', "Something's not right – check this", "Reshoot – hold, don't add to stock yet", 'Reshoot – OK to make and restock'];
 function editHtml(l) {
   const id = esc(l.id);
   const reasons = FLAG_REASONS.includes(l.flag) || !l.flag ? FLAG_REASONS : [l.flag, ...FLAG_REASONS];
   return `<div class="edit" data-edit="${id}">
     <label>Make<input type="number" min="0" step="1" inputmode="numeric" data-f="make" value="${esc(num(l.make_quantity) ?? '')}"></label>
+    <label>Priority<select data-f="urgent"><option value="">${esc(l.priority || 'As planned')}</option><option value="true" ${l.urgent_manual === 'true' ? 'selected' : ''}>Urgent</option></select></label>
     <label>Flag for Mel<select data-f="flag"><option value="">No flag</option>${reasons.map(r => `<option ${r === l.flag ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
     <label>Note<textarea rows="1" data-f="notes" placeholder="Add a note for this line">${esc(l.notes || '')}</textarea></label>
     <div class="acts"><button class="btn" type="button" data-save="${id}">Save changes</button><button class="btn ghost" type="button" data-close="${id}">Close</button></div>
@@ -487,6 +490,7 @@ async function saveEdit(id) {
   const mk = val('make');
   if (mk !== '' && (!/^\d+$/.test(mk))) { showMsg('Make needs to be a whole number.', true); return; }
   if (mk !== String(num(l.make_quantity) ?? '')) fields.push({ key: 'make_quantity', value: mk || '0' });
+  if (val('urgent') !== (l.urgent_manual === 'true' ? 'true' : '')) fields.push({ key: 'urgent_manual', value: val('urgent') ? 'true' : 'false' });
   if (val('notes') !== (l.notes || '')) fields.push({ key: 'notes', value: val('notes') });
   if (val('flag') !== (l.flag || '')) {
     fields.push({ key: 'flag', value: val('flag') });
@@ -513,7 +517,7 @@ function printList() {
   document.getElementById('printout').innerHTML = `<h1>${esc(title)}${cat ? ' · ' + esc(cat) : ''}</h1>
     <div class="sub">${esc(d)} · ${rows.length} lines · ${esc(sortTxt)}</div>
     <table><thead><tr><th></th><th>Priority</th><th>Product</th><th>Variant · SKU</th><th class="n">Avail</th><th class="n">Make</th><th>Note</th></tr></thead><tbody>
-    ${rows.map(l => { const av = live[l.variant] ? live[l.variant].available : num(l.available); return `<tr><td><span class="box"></span></td><td>${esc(l.priority || '')}</td><td>${esc(shortTitle(l.product_title))}</td><td>${esc([l.variant_title !== 'Default Title' ? l.variant_title : '', l.sku].filter(Boolean).join(' · '))}</td><td class="n">${av ?? ''}</td><td class="n"><b>${num(l.make_quantity) ?? ''}</b></td><td>${esc(l.notes || '')}</td></tr>`; }).join('')}
+    ${rows.map(l => { const av = live[l.variant] ? live[l.variant].available : num(l.available); return `<tr><td><span class="box"></span></td><td>${esc(priOf(l))}</td><td>${esc(shortTitle(l.product_title))}</td><td>${esc([l.variant_title !== 'Default Title' ? l.variant_title : '', l.sku].filter(Boolean).join(' · '))}</td><td class="n">${av ?? ''}</td><td class="n"><b>${num(l.make_quantity) ?? ''}</b></td><td>${esc(l.notes || '')}</td></tr>`; }).join('')}
     </tbody></table>`;
   window.print();
 }
@@ -521,7 +525,7 @@ document.getElementById('printbtn').addEventListener('click', printList);
 
 function rowHtml(l) {
   const av = live[l.variant] ? live[l.variant].available : num(l.available), open = openId === l.id;
-  const pri = l.priority || '';
+  const pri = priOf(l);
   const priChip = `<span class="chip pri ${(pri || 'low').toLowerCase()}">${esc(pri || 'Low')}</span>`;
   const chips = [
     l.flag ? `<span class="chip flag">Flagged: ${esc(l.flag)}</span>` : '',
