@@ -56,6 +56,7 @@
   .chip.urgent { background:var(--ruby); color:#fff; } .chip.high { background:var(--dusty); color:#7a2333; }
   .chip.pri { min-width:58px; justify-content:center; }
   .chip.medium { background:#F6E1CF; color:#8a4f1f; } .chip.low { background:#DCE7F5; color:#2F5384; }
+  .row .sku { font-size:12px; color:var(--muted); margin-top:3px; }
   .chip.soldout { background:#BF4357; color:#fff; }
   .chip.best { background:#fff; border:1px solid #2E7D4F; color:#2E7D4F; font-weight:600; }
   .chip.flag { background:#fff; border:1px solid var(--ruby); color:var(--ruby); }
@@ -849,7 +850,7 @@ function rowHtml(l) {
   let html = `<div class="row ${(pri || 'low').toLowerCase()} ${open ? 'open' : ''}" data-id="${esc(l.id)}" tabindex="0" role="button" aria-expanded="${open}">
     <input type="checkbox" class="tick" data-tick="${esc(l.id)}" ${ticked[l.id] ? 'checked' : ''} aria-label="Tick ${esc(shortTitle(l.product_title))}" />
     <div class="prod">${img}<div style="min-width:0"><div class="name">${esc(shortTitle(l.product_title))}</div>
-      <div class="meta">${priChip}<span>${esc(l.variant_title && l.variant_title !== 'Default Title' ? l.variant_title + ' · ' : '')}${esc(l.sku || '')}</span> ${chips}</div></div></div>
+      <div class="meta">${priChip} ${chips}</div><div class="sku">${esc(l.variant_title && l.variant_title !== 'Default Title' ? l.variant_title + ' · ' : '')}${esc(l.sku || '')}</div></div></div>
     <div class="r"><span class="avail ${av !== null && av !== undefined && av <= 0 ? 'zero' : ''}">${av ?? '–'}</span>${added}</div>
     <div class="r num hide-sm">${soldShown(l)}</div>
     <div class="r num hide-sm" style="font-weight:600">${money(l.risk_per_day)}</div>
