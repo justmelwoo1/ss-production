@@ -56,6 +56,8 @@
   .chip.urgent { background:var(--ruby); color:#fff; } .chip.high { background:var(--dusty); color:#7a2333; }
   .chip.pri { min-width:58px; justify-content:center; }
   .chip.medium { background:#F6E1CF; color:#8a4f1f; } .chip.low { background:#DCE7F5; color:#2F5384; }
+  .chip.soldout { background:#BF4357; color:#fff; }
+  .chip.best { background:#fff; border:1px solid #2E7D4F; color:#2E7D4F; font-weight:600; }
   .chip.flag { background:#fff; border:1px solid var(--ruby); color:var(--ruby); }
   .num { font-size:15px; } .zero { color:var(--ruby); font-weight:700; }
   .avail { display:inline-block; min-width:52px; padding:7px 6px; border:1px solid #ddd; background:#fafafa; font-size:16px; font-weight:700; text-align:center; }
@@ -829,7 +831,11 @@ function rowHtml(l) {
   const av = live[l.variant] ? live[l.variant].available : num(l.available), open = openId === l.id;
   const pri = priOf(l);
   const priChip = `<span class="chip pri ${(pri || 'low').toLowerCase()}">${esc(pri || 'Low')}</span>`;
+  const avNow = live[l.variant]?.available ?? num(l.available);
+  const sold8w = num(l.sold_window) ?? 0;
   const chips = [
+    (avNow !== null && avNow !== undefined && avNow <= 0 && l.stage === 'make') ? `<span class="chip soldout">Sold out</span>` : '',
+    sold8w >= 56 ? `<span class="chip best">Best seller</span>` : '',
     l.flag ? `<span class="chip flag">Flagged: ${esc(l.flag)}</span>` : '',
     l.notes ? `<span class="chip">Note</span>` : '',
     (l.stock_added === 'true' && l.stock_added_note && l.stock_added_note !== '-') ? `<span class="chip added">${esc(l.stock_added_note)}</span>` : '',
