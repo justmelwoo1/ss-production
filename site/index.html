@@ -56,6 +56,8 @@
   .chip.urgent { background:var(--ruby); color:#fff; } .chip.high { background:var(--dusty); color:#7a2333; }
   .chip.pri { min-width:58px; justify-content:center; }
   .chip.medium { background:#F6E1CF; color:#8a4f1f; } .chip.low { background:#DCE7F5; color:#2F5384; }
+  .notelink { display:block; border:0; background:none; padding:0; margin-top:4px; font:inherit; font-size:12px; color:#555; text-decoration:underline; cursor:pointer; text-align:left; }
+  .notelink:hover { color:#141414; }
   .row .sku { font-size:12px; color:var(--muted); margin-top:3px; }
   .chip.soldout { background:#BF4357; color:#fff; }
   .chip.best { background:#fff; border:1px solid #2E7D4F; color:#2E7D4F; font-weight:600; }
@@ -667,7 +669,7 @@ document.getElementById('addresults').addEventListener('click', addClick);
 // Flag when sold out (sold in last 8 weeks) or when stock covers 14 days or less.
 // Make enough for about 3 months at the 6-month average rate (steadier than the Christmas peak),
 // rounded up to 5, at least 15 (bracelets at least 5).
-let lowFound = [], lowOpen = true, lowReady = false;
+let lowFound = [], lowOpen = true, lowReady = false, sales56 = {};
 const LOW_FLAG_DAYS = 45, LOW_COVER_DAYS = 90; // superset; each mode narrows it
 function skipMap() { try { return JSON.parse(localStorage.getItem('ssSkip') || '{}'); } catch { return {}; } }
 function skipFor(id) { const m = skipMap(); m[id] = Date.now(); try { localStorage.setItem('ssSkip', JSON.stringify(m)); } catch {} }
@@ -688,6 +690,7 @@ async function loadLow() {
     const s56 = {}, s182 = {};
     (d.a?.tableData?.rows || []).forEach(r => s56['gid://shopify/ProductVariant/' + r.product_variant_id] = Number(r.net_items_sold) || 0);
     (d.b?.tableData?.rows || []).forEach(r => s182['gid://shopify/ProductVariant/' + r.product_variant_id] = Number(r.net_items_sold) || 0);
+    sales56 = s56;
     const ids = Object.keys(s56).filter(id => s56[id] >= 3);
     const out = [];
     for (let i = 0; i < ids.length; i += 100) {
@@ -834,12 +837,11 @@ function rowHtml(l) {
   const pri = priOf(l);
   const priChip = `<span class="chip pri ${(pri || 'low').toLowerCase()}">${esc((pri || 'Low').replace(/^Sale /, 'Sale · '))} priority</span>`;
   const avNow = live[l.variant]?.available ?? num(l.available);
-  const sold8w = num(l.sold_window) ?? 0;
+  const sold8w = sales56[l.variant] ?? num(l.sold_window) ?? 0;
   const chips = [
     (avNow !== null && avNow !== undefined && avNow <= 0 && l.stage === 'make') ? `<span class="chip soldout">Sold out</span>` : '',
     sold8w >= 56 ? `<span class="chip best">Best seller</span>` : '',
     l.flag ? `<span class="chip flag">Flagged: ${esc(l.flag)}</span>` : '',
-    l.notes ? `<span class="chip">Note</span>` : '',
     (l.stock_added === 'true' && l.stock_added_note && l.stock_added_note !== '-') ? `<span class="chip added">${esc(l.stock_added_note)}</span>` : '',
     listChip(status[l.variant]),
     l.pulled_by && l.pulled_by !== '-' && l.stage !== 'make' ? `<span class="chip">Pulled ${esc(l.pulled_by)}</span>` : '',
@@ -850,7 +852,7 @@ function rowHtml(l) {
   let html = `<div class="row ${(pri || 'low').toLowerCase()} ${open ? 'open' : ''}" data-id="${esc(l.id)}" tabindex="0" role="button" aria-expanded="${open}">
     <input type="checkbox" class="tick" data-tick="${esc(l.id)}" ${ticked[l.id] ? 'checked' : ''} aria-label="Tick ${esc(shortTitle(l.product_title))}" />
     <div class="prod">${img}<div style="min-width:0"><div class="name">${esc(shortTitle(l.product_title))}</div>
-      <div class="meta">${priChip} ${chips}</div><div class="sku">${esc(l.variant_title && l.variant_title !== 'Default Title' ? l.variant_title + ' · ' : '')}${esc(l.sku || '')}</div></div></div>
+      <div class="meta">${priChip} ${chips}</div><div class="sku">${esc(l.variant_title && l.variant_title !== 'Default Title' ? l.variant_title + ' · ' : '')}${esc(l.sku || '')}</div>${l.stage !== 'done' ? `<button type="button" class="notelink" data-note="${esc(l.id)}">${l.notes ? 'Note: ' + esc(String(l.notes).length > 60 ? String(l.notes).slice(0, 60) + '…' : l.notes) : '+ Add note'}</button>` : ''}</div></div>
     <div class="r"><span class="avail ${av !== null && av !== undefined && av <= 0 ? 'zero' : ''}">${av ?? '–'}</span>${added}</div>
     <div class="r num hide-sm">${soldShown(l)}</div>
     <div class="r num hide-sm" style="font-weight:600">${money(l.risk_per_day)}</div>
@@ -877,7 +879,7 @@ document.getElementById('tabs').addEventListener('click', e => { const b = e.tar
 function openZoom(el) { const lb = document.getElementById('lightbox'); lb.querySelector('img').src = el.dataset.big; lb.querySelector('img').alt = el.alt.replace('Show larger photo of ', ''); lb.hidden = false; }
 document.getElementById('lightbox').addEventListener('click', () => document.getElementById('lightbox').hidden = true);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.getElementById('lightbox').hidden = true; });
-document.getElementById('list').addEventListener('click', e => { const z = e.target.closest('.zoom'); if (z) { e.stopPropagation(); openZoom(z); return; } const sv = e.target.closest('[data-save]'); if (sv) { saveEdit(sv.dataset.save); return; } const cl = e.target.closest('[data-close]'); if (cl) { openId = null; render(); return; } if (e.target.closest('select, input, textarea, .edit')) return; const r = e.target.closest('.row'); if (r) { openId = openId === r.dataset.id ? null : r.dataset.id; render(); } });
+document.getElementById('list').addEventListener('click', e => { const nl = e.target.closest('[data-note]'); if (nl) { e.stopPropagation(); openId = nl.dataset.note; render(); setTimeout(() => { const t = document.querySelector(`[data-edit="${CSS.escape(nl.dataset.note)}"] [data-f="notes"]`); if (t) { t.focus(); t.scrollIntoView({ block: 'center' }); } }, 50); return; } const z = e.target.closest('.zoom'); if (z) { e.stopPropagation(); openZoom(z); return; } const sv = e.target.closest('[data-save]'); if (sv) { saveEdit(sv.dataset.save); return; } const cl = e.target.closest('[data-close]'); if (cl) { openId = null; render(); return; } if (e.target.closest('select, input, textarea, .edit')) return; const r = e.target.closest('.row'); if (r) { openId = openId === r.dataset.id ? null : r.dataset.id; render(); } });
 document.getElementById('list').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('row')) { e.preventDefault(); e.target.click(); } });
 document.getElementById('list').addEventListener('focusout', () => setTimeout(() => { if (render.pending) render(); }, 200));
 document.getElementById('list').addEventListener('change', e => {
