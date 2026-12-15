@@ -129,6 +129,8 @@
   #lowpanel { border:1px solid #f0c9cf; background:#fff8f8; margin:0 0 18px; }
   #lowpanel .lowhead { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:14px 16px; cursor:pointer; }
   #lowpanel select#lowmode { height:40px; border:1px solid #ddd; background:#fff; font:inherit; font-size:13px; font-weight:600; padding:0 10px; flex:0 0 auto; }
+  #lowpanel .modes { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  #lowpanel .modes input { height:40px; border:1px solid #ddd; padding:0 8px; font:inherit; }
   #lowpanel .lowhead b { font-family:Montserrat, sans-serif; font-size:15px; }
   #lowpanel .lowhead span { color:var(--muted); font-size:13px; }
   #lowpanel .lowbody { padding:0 16px 8px; }
@@ -657,7 +659,7 @@ document.getElementById('addresults').addEventListener('click', addClick);
 // Make enough for about 3 months at the 6-month average rate (steadier than the Christmas peak),
 // rounded up to 5, at least 15 (bracelets at least 5).
 let lowFound = [], lowOpen = true, lowReady = false;
-const LOW_FLAG_DAYS = 14, LOW_COVER_DAYS = 90;
+const LOW_FLAG_DAYS = 45, LOW_COVER_DAYS = 90; // superset; each mode narrows it
 function skipMap() { try { return JSON.parse(localStorage.getItem('ssSkip') || '{}'); } catch { return {}; } }
 function skipFor(id) { const m = skipMap(); m[id] = Date.now(); try { localStorage.setItem('ssSkip', JSON.stringify(m)); } catch {} }
 async function loadLow() {
@@ -701,17 +703,22 @@ async function loadLow() {
   } catch (e) { console.warn('running low', e); }
   lowReady = true; render();
 }
-// Modes: Christmas wind-down = only what will sell out before Christmas Eve, made to last until then.
-// Normal = 2 weeks warning, made to last about 3 months (Christmas items only to Christmas Eve).
+// Modes (agreed with Mel 16 Dec):
+//  BAU       = 2 weeks warning, make about 3 months at the steady 6-month rate
+//  Q4        = Oct to early Dec build-up: 3 weeks warning at today's pace, make enough to reach Christmas Eve at today's pace
+//  Wind-down = last days before Christmas or the end of a sale: only what sells out before the end date, made to last until then
+// Auto picks by date (Oct 1–Dec 10 Q4, Dec 11–24 Wind-down, else BAU); anyone can switch it.
+function lowEnd() { let v = ''; try { v = localStorage.getItem('ssLowEnd') || ''; } catch {} if (v) return new Date(v + 'T23:59'); const y = new Date().getFullYear(); return new Date(y, 11, 24); }
+function daysToEnd() { return Math.max(1, Math.ceil((lowEnd() - new Date()) / 86400000)); }
 function daysToXmasEve() { return Math.ceil((new Date(new Date().getFullYear(), 11, 24) - new Date()) / 86400000); }
-function lowMode() {
-  let m = ''; try { m = localStorage.getItem('ssLowMode') || ''; } catch {}
-  if (m) return m;
-  const d = new Date(); return d.getMonth() === 11 && d.getDate() <= 24 ? 'xmas' : 'normal';
-}
+function autoMode() { const d = new Date(), m = d.getMonth(), day = d.getDate(); if (m === 11 && day >= 11 && day <= 24) return 'wind'; if (m >= 9 && !(m === 11 && day > 24)) return 'q4'; return 'bau'; }
+function lowMode() { let m = ''; try { m = localStorage.getItem('ssLowMode') || ''; } catch {} return m || autoMode(); }
+function flagDays() { const m = lowMode(); return m === 'wind' ? daysToEnd() : m === 'q4' ? 21 : 14; }
 function makeFor(n) {
-  const toX = Math.max(daysToXmasEve(), 1);
-  const need = (lowMode() === 'xmas' || n.isXmas) ? n.rate * toX : n.steady * LOW_COVER_DAYS;
+  const m = lowMode(), toX = Math.max(daysToXmasEve(), 1);
+  const need = m === 'wind' ? n.rate * daysToEnd()
+    : m === 'q4' ? n.rate * Math.max(toX, 42)
+    : n.isXmas ? n.rate * toX : n.steady * LOW_COVER_DAYS;
   return Math.max(n.min, Math.ceil(Math.max(0, need - Math.max(0, n.avail)) / 5) * 5);
 }
 function lowVisible() {
@@ -720,7 +727,7 @@ function lowVisible() {
   return lowFound.filter(n => !(skip[n.id] && Date.now() - skip[n.id] < week))
     .filter(n => !lines.some(l => l.variant === n.id && stageName[l.stage]))
     .filter(n => !status[n.id]?.status)
-    .filter(n => lowMode() !== 'xmas' || n.avail <= 0 || n.days <= Math.max(daysToXmasEve(), 1))
+    .filter(n => n.avail <= 0 || n.days <= flagDays())
     // sold out first, then best sellers
     .sort((a, b) => (a.avail <= 0 ? 0 : 1) - (b.avail <= 0 ? 0 : 1) || b.rate - a.rate);
 }
@@ -736,9 +743,12 @@ function renderLow() {
   el.hidden = false;
   const outN = list.filter(n => n.avail <= 0).length;
   const onOrderN = lowFound.filter(n => status[n.id]?.status === 'order_list').length;
-  const xm = lowMode() === 'xmas';
-  el.innerHTML = `<div class="lowhead"><div><b>${list.length} running low</b> <span>${outN ? outN + ' sold out · ' : ''}${xm ? 'will sell out before Christmas Eve. Make amounts cover until then.' : 'will sell out within 2 weeks. Make amounts cover about 3 months.'} Sold out and best sellers first. Nothing goes on the Make list until you add it.${onOrderN ? ` ${onOrderN} more are low but already on the Order list, so they're left off.` : ''}</span></div>
-    <select id="lowmode" aria-label="Mode"><option value="xmas" ${xm ? 'selected' : ''}>Mode: Christmas wind-down</option><option value="normal" ${xm ? '' : 'selected'}>Mode: Normal</option></select></div>
+  const md = lowMode();
+  const endTxt = lowEnd().toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
+  const desc = md === 'wind' ? `will sell out before ${endTxt}. Make amounts only cover until then.` : md === 'q4' ? 'will sell out within 3 weeks at today\'s busy pace. Make amounts reach Christmas Eve, at least 6 weeks.' : 'will sell out within 2 weeks. Make amounts cover about 3 months.';
+  el.innerHTML = `<div class="lowhead"><div><b>${list.length} running low</b> <span>${outN ? outN + ' sold out · ' : ''}${desc} Sold out and best sellers first. Nothing goes on the Make list until you add it.${onOrderN ? ` ${onOrderN} more are low but already on the Order list, so they're left off.` : ''}</span></div>
+    <div class="modes"><select id="lowmode" aria-label="Mode">${[['bau', 'Mode: Business as usual'], ['q4', 'Mode: Q4 build-up'], ['wind', 'Mode: Wind-down']].map(([v, t]) => `<option value="${v}" ${md === v ? 'selected' : ''}>${t}${v === autoMode() ? ' (auto)' : ''}</option>`).join('')}</select>
+    ${md === 'wind' ? `<label class="on">until <input type="date" id="lowend" value="${lowEnd().toISOString().slice(0, 10)}"></label>` : ''}</div></div>
     ${lowOpen ? `<div class="lowbody">${list.map(n => {
       const img = n.media?.nodes?.[0]?.preview?.image?.url || n.product.featuredMedia?.preview?.image?.url || '';
       const vt = n.title && n.title !== 'Default Title' ? n.title : '';
@@ -754,7 +764,8 @@ function renderLow() {
     }).join('')}</div>` : ''}`;
 }
 document.getElementById('lowpanel').addEventListener('change', async e => {
-  if (e.target.id === 'lowmode') { try { localStorage.setItem('ssLowMode', e.target.value); } catch {} render(); return; }
+  if (e.target.id === 'lowmode') { try { localStorage.setItem('ssLowMode', e.target.value === autoMode() ? '' : e.target.value); } catch {} render(); return; }
+  if (e.target.id === 'lowend') { try { localStorage.setItem('ssLowEnd', e.target.value); } catch {} render(); return; }
   const sel = e.target.closest('[data-lowalt]'); if (!sel || !sel.value || busy) return;
   const pick = sel.value, n = lowFound.find(x => x.id === sel.dataset.lowalt); sel.value = '';
   if (!n) return;
