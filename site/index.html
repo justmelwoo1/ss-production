@@ -674,7 +674,11 @@ async function loadLow() {
     const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const lyFrom = new Date(Date.now() - 365 * 86400000), lyTo = new Date(Date.now() - (365 - LOW_COVER_DAYS) * 86400000);
     const lyQ = `FROM sales SHOW net_items_sold GROUP BY product_variant_id SINCE ${iso(lyFrom)} UNTIL ${iso(lyTo)} HAVING net_items_sold >= 1 LIMIT 20000`;
-    const d = await gql(`{ a: shopifyqlQuery(query: "${q('-56d')}") { tableData { rows } } b: shopifyqlQuery(query: "${q('-182d')}") { tableData { rows } } c: shopifyqlQuery(query: "${lyQ}") { tableData { rows } } }`);
+    // Same 8 weeks last year, to see if each product is up or down on last year
+    const ly8Q = `FROM sales SHOW net_items_sold GROUP BY product_variant_id SINCE ${iso(new Date(Date.now() - (365 + 56) * 86400000))} UNTIL ${iso(lyFrom)} HAVING net_items_sold >= 1 LIMIT 20000`;
+    const d = await gql(`{ a: shopifyqlQuery(query: "${q('-56d')}") { tableData { rows } } b: shopifyqlQuery(query: "${q('-182d')}") { tableData { rows } } c: shopifyqlQuery(query: "${lyQ}") { tableData { rows } } e: shopifyqlQuery(query: "${ly8Q}") { tableData { rows } } }`);
+    const sLY8 = {};
+    (d.e?.tableData?.rows || []).forEach(r => sLY8['gid://shopify/ProductVariant/' + r.product_variant_id] = Number(r.net_items_sold) || 0);
     const sLY = {};
     (d.c?.tableData?.rows || []).forEach(r => sLY['gid://shopify/ProductVariant/' + r.product_variant_id] = Number(r.net_items_sold) || 0);
     const s56 = {}, s182 = {};
@@ -709,7 +713,7 @@ async function loadLow() {
       const isBracelet = /bracelet/i.test(p.productType || '') || /bracelet/i.test(title);
       const min = isBracelet ? 4 : 15;
       const why = avail <= 0 ? 'sold out' : `about ${Math.max(1, Math.round(days))} days left`;
-      return { ...n, sold56, sold7, avail, days: avail <= 0 ? -1 : days, rate, steady, isXmas, min, why, lastYear: sLY[n.id] || 0 };
+      return { ...n, sold56, sold7, avail, days: avail <= 0 ? -1 : days, rate, steady, isXmas, min, why, lastYear: sLY[n.id] || 0, trend: sLY8[n.id] >= 10 ? Math.min(1.5, Math.max(0.5, sold56 / sLY8[n.id])) : 1 };
     }).filter(Boolean);
   } catch (e) { console.warn('running low', e); }
   lowReady = true; render();
@@ -731,12 +735,13 @@ function needFor(n) {
   const m = lowMode(), toX = Math.max(daysToXmasEve(), 1);
   if (n.isXmas) return { need: n.rate * (m === 'wind' ? daysToEnd() : toX), till: `to last to ${(m === 'wind' ? lowEnd() : new Date(new Date().getFullYear(), 11, 24)).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}` };
   // 3-month batch = what it sold in the same 3 months last year; new products use their recent pace
-  const bau = n.lastYear > 0 ? n.lastYear : n.steady * LOW_COVER_DAYS;
+  const bau = n.lastYear > 0 ? n.lastYear * (n.trend || 1) : n.steady * LOW_COVER_DAYS;
   // Busy modes: first cover what sells at today's pace until the end date, then the 3 months after
   const rush = m === 'wind' ? n.rate * daysToEnd() : m === 'q4' ? n.rate * toX : 0;
-  const tail = n.lastYear > 0 ? '3 months after (same time last year)' : 'about 3 months after';
+  const tr = n.lastYear > 0 && n.trend && Math.abs(n.trend - 1) >= 0.1 ? `, ${n.trend > 1 ? 'up' : 'down'} ${Math.round(Math.abs(n.trend - 1) * 100)}% on last year` : '';
+  const tail = n.lastYear > 0 ? `3 months after (same time last year${tr})` : 'about 3 months after';
   if (rush > 0) return { need: rush + bau, till: `to get through the rush plus ${tail}` };
-  return { need: bau, till: n.lastYear > 0 ? 'for 3 months (same time last year)' : 'for about 3 months' };
+  return { need: bau, till: n.lastYear > 0 ? `for 3 months (same time last year${tr})` : 'for about 3 months' };
 }
 function makeFor(n) { const { need } = needFor(n); const short = Math.max(0, need - Math.max(0, n.avail)); return Math.max(n.min, n.min < 15 && short <= 10 ? Math.ceil(short) : Math.ceil(short / 5) * 5); }
 function makeWhy(n) {
