@@ -125,6 +125,14 @@
   @media (max-width: 760px) { .addrow { grid-template-columns: 48px 1fr 70px; } .addrow .stock { display:none; } .addrow .go { grid-column: 2 / -1; } }
   .qclear { border:0; background:#f2eeee; color:#141414; font:inherit; font-size:13px; font-weight:600; padding:6px 10px; cursor:pointer; white-space:nowrap; }
   .qclear:hover { background:#e9e2e2; }
+  #lowpanel { border:1px solid #f0c9cf; background:#fff8f8; margin:0 0 18px; }
+  #lowpanel .lowhead { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:14px 16px; cursor:pointer; }
+  #lowpanel .lowhead b { font-family:Montserrat, sans-serif; font-size:15px; }
+  #lowpanel .lowhead span { color:var(--muted); font-size:13px; }
+  #lowpanel .lowbody { padding:0 16px 8px; }
+  #lowpanel .why { font-size:12px; font-weight:700; color:#8a1f33; }
+  #lowpanel .why.out { color:#fff; background:#BF4357; padding:2px 6px; }
+  .skip { border:0; background:none; color:var(--muted); font:inherit; font-size:13px; cursor:pointer; text-decoration:underline; margin-left:10px; }
   #printout { display:none; }
   @media print {
     body > *:not(#printout) { display:none !important; }
@@ -180,6 +188,7 @@
   <div id="msg" hidden></div>
   <div id="bulk" class="bulk" hidden></div>
   <div class="head"><input type="checkbox" id="tickall" aria-label="Tick all" class="tick" /><span>Product</span><span class="r">Available</span><span class="r" id="soldhead">Sold 7d</span><span class="r">At risk / day</span><span class="c">Make</span><span></span></div>
+  <div id="lowpanel" hidden></div>
   <div id="list"><div class="status">Loading the make list…</div></div>
   <div id="addpanel" hidden><div class="group" id="addhead"></div><div id="addresults"></div></div>
   </div>
@@ -228,6 +237,7 @@ async function load() {
   loadLive();
   loadHourly();
   loadStatus();
+  setTimeout(loadLow, 1500);
 }
 
 let live = {}, liveReady = false, hourly = {}, status = {};
@@ -324,6 +334,7 @@ function addedDay(l) {
   return TODAY;
 }
 function render() {
+  try { renderLow(); } catch (e) {}
   const ae = document.activeElement;
   if (ae && ae.closest && ae.closest('.edit') && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) { render.pending = true; return; }
   render.pending = false;
@@ -600,12 +611,13 @@ function renderAdd() {
     </div>`;
   }).join('');
 }
-document.getElementById('addresults').addEventListener('click', async e => {
+async function addClick(e) {
   const b = e.target.closest('[data-add]'); if (!b || busy) return;
   if (!whoName()) { showMsg("Pick your name next to \"Who's working?\" first, so it's signed.", true); return; }
-  const n = addFound.find(x => x.id === b.dataset.add); if (!n) return;
-  const qty = Math.max(1, parseInt(document.querySelector(`[data-addqty="${CSS.escape(n.id)}"]`).value, 10) || 15);
-  const toPrep = addTarget() === 'prep';
+  const fromLow = !!b.closest('#lowpanel');
+  const n = (fromLow ? lowFound : addFound).find(x => x.id === b.dataset.add); if (!n) return;
+  const qty = Math.max(1, parseInt(b.closest('.addrow').querySelector('[data-addqty]').value, 10) || 15);
+  const toPrep = !fromLow && addTarget() === 'prep';
   const by = `${shortDay()} – ${whoName()}`;
   const sold7 = soldIn({ variant: n.id }, 168);
   const fields = [
@@ -615,7 +627,8 @@ document.getElementById('addresults').addEventListener('click', async e => {
     ['on_table', toPrep ? 'true' : 'false'], ['made', 'false'], ['special_making', 'false'], ['stock_added', 'false'], ['stock_added_note', '-'],
     ['finished_on', ''], ['flag', ''], ['urgent_manual', 'false'], ['sold_7d', String(sold7)],
     ['pulled_by', toPrep ? by : '-'], ...(toPrep ? [['pulled_on', todayIso()]] : []),
-    ['notes', `Added by ${whoName()} ${shortDay()}`],
+    ['notes', fromLow ? `Running low: ${n.why} · added by ${whoName()} ${shortDay()}` : `Added by ${whoName()} ${shortDay()}`],
+    ...(fromLow ? [['sold_window', String(n.sold56)]] : []),
   ].map(([key, value]) => ({ key, value }));
   busy = true; b.disabled = true; showMsg('Adding…');
   try {
@@ -626,9 +639,89 @@ document.getElementById('addresults').addEventListener('click', async e => {
     lines = lines.filter(l => l.id !== f.id).concat(f);
     live[n.id] = { available: n.inventoryQuantity, active: true, img: n.media?.nodes?.[0]?.preview?.image?.url || n.product.featuredMedia?.preview?.image?.url || '', big: '' };
     showMsg(`Added to the ${toPrep ? 'Prep table' : 'Make list'}: ${shortTitle(n.product.title)}${n.title && n.title !== 'Default Title' ? ' – ' + n.title : ''} (make ${qty}).`);
-    renderAdd();
+    renderAdd(); renderLow();
   } catch (err) { showMsg("Couldn't add it: " + err.message, true); b.disabled = false; }
   busy = false; render();
+}
+document.getElementById('addresults').addEventListener('click', addClick);
+
+// ---- Running low: catch fast sellers before they sell out ----
+// Rule (agreed with Mel 16 Dec): rate = higher of last 7 days and last 8 weeks.
+// Flag when sold out (sold in last 8 weeks) or when stock covers 14 days or less.
+// Make enough for about 3 months at the 6-month average rate (steadier than the Christmas peak),
+// rounded up to 5, at least 15 (bracelets at least 5).
+let lowFound = [], lowOpen = true, lowReady = false;
+const LOW_FLAG_DAYS = 14, LOW_COVER_DAYS = 90;
+function skipMap() { try { return JSON.parse(localStorage.getItem('ssSkip') || '{}'); } catch { return {}; } }
+function skipFor(id) { const m = skipMap(); m[id] = Date.now(); try { localStorage.setItem('ssSkip', JSON.stringify(m)); } catch {} }
+async function loadLow() {
+  try {
+    const q = since => `FROM sales SHOW net_items_sold GROUP BY product_variant_id SINCE ${since} UNTIL today HAVING net_items_sold >= 2 LIMIT 20000`;
+    const d = await gql(`{ a: shopifyqlQuery(query: "${q('-56d')}") { tableData { rows } } b: shopifyqlQuery(query: "${q('-182d')}") { tableData { rows } } }`);
+    const s56 = {}, s182 = {};
+    (d.a?.tableData?.rows || []).forEach(r => s56['gid://shopify/ProductVariant/' + r.product_variant_id] = Number(r.net_items_sold) || 0);
+    (d.b?.tableData?.rows || []).forEach(r => s182['gid://shopify/ProductVariant/' + r.product_variant_id] = Number(r.net_items_sold) || 0);
+    const ids = Object.keys(s56).filter(id => s56[id] >= 3);
+    const out = [];
+    for (let i = 0; i < ids.length; i += 100) {
+      const r = await gql(`query($ids:[ID!]!){ nodes(ids:$ids){ ... on ProductVariant { id title sku inventoryQuantity media(first:1){ nodes{ preview{ image{ url(transform:{maxWidth:120}) } } } } product{ id title productType status isGiftCard tags featuredMedia{ preview{ image{ url(transform:{maxWidth:120}) } } } } } } }`, { ids: ids.slice(i, i + 100) });
+      r.nodes.forEach(n => { if (n && n.product) out.push(n); });
+    }
+    lowFound = out.map(n => {
+      const p = n.product, title = p.title || '', tags = (p.tags || []).map(t => t.toLowerCase());
+      if (p.status !== 'ACTIVE' || p.isGiftCard) return null;
+      if (/q$/i.test(n.sku || '')) return null;                                  // Q = quit
+      if (/word charm/i.test(title) || /gift (card|voucher)/i.test(title)) return null; // ordered, not made
+      if (tags.includes('collection:sale') && !/lucky dip/i.test(title)) return null;
+      const sold56 = s56[n.id] || 0, sold7 = soldIn({ variant: n.id }, 168);
+      const rate = Math.max(sold7 / 7, sold56 / 56);
+      const steady = (s182[n.id] || sold56) / 182 || sold56 / 56;
+      const avail = n.inventoryQuantity ?? 0;
+      const days = rate > 0 ? avail / rate : Infinity;
+      if (!(avail <= 0 || days <= LOW_FLAG_DAYS)) return null;
+      const isBracelet = /bracelet/i.test(p.productType || '') || /bracelet/i.test(title);
+      const min = isBracelet ? 5 : 15;
+      const make = Math.max(min, Math.ceil(Math.max(0, steady * LOW_COVER_DAYS - Math.max(0, avail)) / 5) * 5);
+      const why = avail <= 0 ? 'sold out' : `about ${Math.max(1, Math.round(days))} days left`;
+      return { ...n, sold56, sold7, avail, days: avail <= 0 ? -1 : days, make, why };
+    }).filter(Boolean).sort((a, b) => a.days - b.days);
+  } catch (e) { console.warn('running low', e); }
+  lowReady = true; renderLow();
+}
+function lowVisible() {
+  const skip = skipMap(), week = 7 * 86400000;
+  const stageName = { make: 1, prep: 1, prod: 1 };
+  return lowFound.filter(n => !(skip[n.id] && Date.now() - skip[n.id] < week))
+    .filter(n => !lines.some(l => l.variant === n.id && stageName[l.stage]))
+    .filter(n => !status[n.id]?.status);
+}
+function renderLow() {
+  const el = document.getElementById('lowpanel');
+  if (document.activeElement && el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; // don't wipe a typed number
+  if (tab !== 'make' || !lowReady) { el.hidden = true; return; }
+  const list = lowVisible();
+  if (!list.length) { el.hidden = true; return; }
+  el.hidden = false;
+  const outN = list.filter(n => n.avail <= 0).length;
+  el.innerHTML = `<div class="lowhead" data-lowtoggle><div><b>Running low · ${list.length}</b> <span>${outN ? outN + ' sold out · ' : ''}selling fast, not on any list yet</span></div><span>${lowOpen ? 'Hide' : 'Show'}</span></div>
+    ${lowOpen ? `<div class="lowbody">${list.map(n => {
+      const img = n.media?.nodes?.[0]?.preview?.image?.url || n.product.featuredMedia?.preview?.image?.url || '';
+      const vt = n.title && n.title !== 'Default Title' ? n.title : '';
+      return `<div class="addrow">
+        ${img ? `<img src="${esc(img)}" alt="">` : '<div class="thumb"></div>'}
+        <div style="min-width:0"><div class="name">${esc(shortTitle(n.product.title))}</div><div class="meta"><span>${esc([vt, n.sku].filter(Boolean).join(' · '))}</span> <span class="why ${n.avail <= 0 ? 'out' : ''}">${esc(n.why)}</span></div>
+          <div class="on">${n.sold7} sold this week · ${n.sold56} in 8 weeks</div></div>
+        <div class="stock">${n.avail}<div class="on">available</div></div>
+        <label><span class="on">Make</span><input type="number" min="1" inputmode="numeric" value="${n.make}" data-addqty="${esc(n.id)}"></label>
+        <div class="go"><button class="btn" type="button" data-add="${esc(n.id)}">Add to Make list</button><button class="skip" type="button" data-skip="${esc(n.id)}">Skip</button></div>
+      </div>`;
+    }).join('')}</div>` : ''}`;
+}
+document.getElementById('lowpanel').addEventListener('click', e => {
+  if (e.target.closest('[data-lowtoggle]')) { lowOpen = !lowOpen; renderLow(); return; }
+  const sk = e.target.closest('[data-skip]');
+  if (sk) { skipFor(sk.dataset.skip); renderLow(); showMsg('Skipped for a week.'); return; }
+  addClick(e);
 });
 
 // Which list a product is on (Orders or set aside), in plain words
