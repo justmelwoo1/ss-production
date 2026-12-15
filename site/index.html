@@ -722,6 +722,15 @@ function makeFor(n) {
     : n.isXmas ? n.rate * toX : n.steady * LOW_COVER_DAYS;
   return Math.max(n.min, Math.ceil(Math.max(0, need - Math.max(0, n.avail)) / 5) * 5);
 }
+// Plain-words reason for the make number, shown under it
+function makeWhy(n) {
+  const m = lowMode(), toX = Math.max(daysToXmasEve(), 1);
+  const endTxt = (m === 'wind' ? lowEnd() : new Date(new Date().getFullYear(), 11, 24)).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
+  const need = m === 'wind' ? n.rate * daysToEnd() : m === 'q4' ? n.rate * Math.max(toX, 42) : n.isXmas ? n.rate * toX : n.steady * LOW_COVER_DAYS;
+  const short = Math.max(0, Math.ceil(need - Math.max(0, n.avail)));
+  const till = m === 'bau' && !n.isXmas ? 'for 3 months' : m === 'q4' && toX < 42 ? 'for 6 weeks' : `to last to ${endTxt}`;
+  return short < n.min ? `needs ${short} ${till} · min batch ${n.min}` : `needs ${short} ${till}`;
+}
 function lowVisible() {
   const skip = skipMap(), week = 7 * 86400000;
   const stageName = { make: 1, prep: 1, prod: 1 };
@@ -758,7 +767,7 @@ function renderLow() {
         <div style="min-width:0"><div class="name">${esc(shortTitle(n.product.title))}</div><div class="meta"><span>${esc([vt, n.sku].filter(Boolean).join(' · '))}</span> <span class="why ${n.avail <= 0 ? 'out' : ''}">${esc(n.why)}</span></div>
           <div class="on">${n.sold7} sold this week · ${n.sold56} in 8 weeks</div></div>
         <div class="stock">${n.avail}<div class="on">available</div></div>
-        <label><span class="on">Make</span><input type="number" min="1" inputmode="numeric" value="${makeFor(n)}" data-addqty="${esc(n.id)}"></label>
+        <label><span class="on">Make</span><input type="number" min="1" inputmode="numeric" value="${makeFor(n)}" data-addqty="${esc(n.id)}"><span class="on" style="display:block;font-size:11px;line-height:1.3;margin-top:4px">${esc(makeWhy(n))}</span></label>
         <div class="go"><button class="btn" type="button" data-add="${esc(n.id)}">Add to Make list</button>
           <select class="lowalt" data-lowalt="${esc(n.id)}" aria-label="Other options"><option value="">Or…</option><option value="parts">Out of parts: send to Orders</option><option value="stock">Out of stock: send to Orders</option><option value="discontinued">Discontinue</option><option value="skip">Skip for a week</option></select></div>
       </div>`;
