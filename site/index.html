@@ -676,6 +676,10 @@ async function loadLow() {
       if (/^(resize|change|upsize|add a|add an)\b/i.test(title) || /resize|change this word|upsize/i.test(title)) return null;
       if (/word charm/i.test(title) || /gift (card|voucher)/i.test(title)) return null; // ordered, not made
       if (tags.includes('collection:sale') && !/lucky dip/i.test(title)) return null;
+      if (/gwp/i.test(p.productType || '') || /free gift/i.test(title) || tags.includes('free gift') || tags.includes('product_type:free_gift')) return null; // free gifts run separately
+      const isXmas = tags.includes('collection:christmas');
+      const toXmas = Math.ceil((new Date(new Date().getFullYear(), 11, 24) - new Date()) / 86400000);
+      if (isXmas && toXmas < 0) return null;                                         // Christmas is over, don't chase it
       const sold56 = s56[n.id] || 0, sold7 = soldIn({ variant: n.id }, 168);
       if (sold56 < 6 && sold7 < 3) return null;                                     // under about 1 a week: not worth chasing
       const rate = Math.max(sold7 / 7, sold56 / 56);
@@ -685,7 +689,9 @@ async function loadLow() {
       if (!(avail <= 0 || days <= LOW_FLAG_DAYS)) return null;
       const isBracelet = /bracelet/i.test(p.productType || '') || /bracelet/i.test(title);
       const min = isBracelet ? 5 : 15;
-      const make = Math.max(min, Math.ceil(Math.max(0, steady * LOW_COVER_DAYS - Math.max(0, avail)) / 5) * 5);
+      // Christmas items: only enough to get through to Christmas Eve at today's pace, not 3 months
+      const need = isXmas ? rate * Math.max(toXmas, 1) : steady * LOW_COVER_DAYS;
+      const make = Math.max(min, Math.ceil(Math.max(0, need - Math.max(0, avail)) / 5) * 5);
       const why = avail <= 0 ? 'sold out' : `about ${Math.max(1, Math.round(days))} days left`;
       return { ...n, sold56, sold7, avail, days: avail <= 0 ? -1 : days, make, why };
     }).filter(Boolean).sort((a, b) => a.days - b.days);
