@@ -369,6 +369,7 @@ function render() {
   ['sort', 'view', 'cat', 'printbtn'].forEach(id => { const x = document.getElementById(id); if (x) x.hidden = isLow || (isDone && id !== 'cat' && id !== 'printbtn'); });
   document.getElementById('list').hidden = isLow;
   document.querySelector('#prodarea .head').hidden = isLow || isDone;
+  document.getElementById('lowpanel').hidden = !isLow;
   if (isLow) { renderLow(); return; }
   document.getElementById('soldhead').textContent = sort.startsWith('h') ? 'Sold ' + sort.slice(1) + 'h' : 'Sold 7d';
   let rows = lines.filter(l => inTab(l, tab))
