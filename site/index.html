@@ -128,6 +128,7 @@
   .qclear:hover { background:#e9e2e2; }
   #lowpanel { border:1px solid #f0c9cf; background:#fff8f8; margin:0 0 18px; }
   #lowpanel .lowhead { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:14px 16px; cursor:pointer; }
+  #lowpanel select#lowmode { height:40px; border:1px solid #ddd; background:#fff; font:inherit; font-size:13px; font-weight:600; padding:0 10px; flex:0 0 auto; }
   #lowpanel .lowhead b { font-family:Montserrat, sans-serif; font-size:15px; }
   #lowpanel .lowhead span { color:var(--muted); font-size:13px; }
   #lowpanel .lowbody { padding:0 16px 8px; }
@@ -694,21 +695,34 @@ async function loadLow() {
       if (!(avail <= 0 || days <= LOW_FLAG_DAYS)) return null;
       const isBracelet = /bracelet/i.test(p.productType || '') || /bracelet/i.test(title);
       const min = isBracelet ? 5 : 15;
-      // Christmas items: only enough to get through to Christmas Eve at today's pace, not 3 months
-      const need = isXmas ? rate * Math.max(toXmas, 1) : steady * LOW_COVER_DAYS;
-      const make = Math.max(min, Math.ceil(Math.max(0, need - Math.max(0, avail)) / 5) * 5);
       const why = avail <= 0 ? 'sold out' : `about ${Math.max(1, Math.round(days))} days left`;
-      return { ...n, sold56, sold7, avail, days: avail <= 0 ? -1 : days, make, why };
-    }).filter(Boolean).sort((a, b) => a.days - b.days);
+      return { ...n, sold56, sold7, avail, days: avail <= 0 ? -1 : days, rate, steady, isXmas, min, why };
+    }).filter(Boolean);
   } catch (e) { console.warn('running low', e); }
   lowReady = true; render();
+}
+// Modes: Christmas wind-down = only what will sell out before Christmas Eve, made to last until then.
+// Normal = 2 weeks warning, made to last about 3 months (Christmas items only to Christmas Eve).
+function daysToXmasEve() { return Math.ceil((new Date(new Date().getFullYear(), 11, 24) - new Date()) / 86400000); }
+function lowMode() {
+  let m = ''; try { m = localStorage.getItem('ssLowMode') || ''; } catch {}
+  if (m) return m;
+  const d = new Date(); return d.getMonth() === 11 && d.getDate() <= 24 ? 'xmas' : 'normal';
+}
+function makeFor(n) {
+  const toX = Math.max(daysToXmasEve(), 1);
+  const need = (lowMode() === 'xmas' || n.isXmas) ? n.rate * toX : n.steady * LOW_COVER_DAYS;
+  return Math.max(n.min, Math.ceil(Math.max(0, need - Math.max(0, n.avail)) / 5) * 5);
 }
 function lowVisible() {
   const skip = skipMap(), week = 7 * 86400000;
   const stageName = { make: 1, prep: 1, prod: 1 };
   return lowFound.filter(n => !(skip[n.id] && Date.now() - skip[n.id] < week))
     .filter(n => !lines.some(l => l.variant === n.id && stageName[l.stage]))
-    .filter(n => !status[n.id]?.status);
+    .filter(n => !status[n.id]?.status)
+    .filter(n => lowMode() !== 'xmas' || n.avail <= 0 || n.days <= Math.max(daysToXmasEve(), 1))
+    // sold out first, then best sellers
+    .sort((a, b) => (a.avail <= 0 ? 0 : 1) - (b.avail <= 0 ? 0 : 1) || b.rate - a.rate);
 }
 function renderLow() {
   const el = document.getElementById('lowpanel');
@@ -722,7 +736,9 @@ function renderLow() {
   el.hidden = false;
   const outN = list.filter(n => n.avail <= 0).length;
   const onOrderN = lowFound.filter(n => status[n.id]?.status === 'order_list').length;
-  el.innerHTML = `<div class="lowhead"><div><b>${list.length} running low</b> <span>${outN ? outN + ' sold out · ' : ''}will sell out within 2 weeks at the current pace. Nothing goes on the Make list until you add it.${onOrderN ? ` ${onOrderN} more are low but already on the Order list, so they're left off.` : ''}</span></div></div>
+  const xm = lowMode() === 'xmas';
+  el.innerHTML = `<div class="lowhead"><div><b>${list.length} running low</b> <span>${outN ? outN + ' sold out · ' : ''}${xm ? 'will sell out before Christmas Eve. Make amounts cover until then.' : 'will sell out within 2 weeks. Make amounts cover about 3 months.'} Sold out and best sellers first. Nothing goes on the Make list until you add it.${onOrderN ? ` ${onOrderN} more are low but already on the Order list, so they're left off.` : ''}</span></div>
+    <select id="lowmode" aria-label="Mode"><option value="xmas" ${xm ? 'selected' : ''}>Mode: Christmas wind-down</option><option value="normal" ${xm ? '' : 'selected'}>Mode: Normal</option></select></div>
     ${lowOpen ? `<div class="lowbody">${list.map(n => {
       const img = n.media?.nodes?.[0]?.preview?.image?.url || n.product.featuredMedia?.preview?.image?.url || '';
       const vt = n.title && n.title !== 'Default Title' ? n.title : '';
@@ -731,19 +747,20 @@ function renderLow() {
         <div style="min-width:0"><div class="name">${esc(shortTitle(n.product.title))}</div><div class="meta"><span>${esc([vt, n.sku].filter(Boolean).join(' · '))}</span> <span class="why ${n.avail <= 0 ? 'out' : ''}">${esc(n.why)}</span></div>
           <div class="on">${n.sold7} sold this week · ${n.sold56} in 8 weeks</div></div>
         <div class="stock">${n.avail}<div class="on">available</div></div>
-        <label><span class="on">Make</span><input type="number" min="1" inputmode="numeric" value="${n.make}" data-addqty="${esc(n.id)}"></label>
+        <label><span class="on">Make</span><input type="number" min="1" inputmode="numeric" value="${makeFor(n)}" data-addqty="${esc(n.id)}"></label>
         <div class="go"><button class="btn" type="button" data-add="${esc(n.id)}">Add to Make list</button>
           <select class="lowalt" data-lowalt="${esc(n.id)}" aria-label="Other options"><option value="">Or…</option><option value="parts">Out of parts: send to Orders</option><option value="stock">Out of stock: send to Orders</option><option value="discontinued">Discontinue</option><option value="skip">Skip for a week</option></select></div>
       </div>`;
     }).join('')}</div>` : ''}`;
 }
 document.getElementById('lowpanel').addEventListener('change', async e => {
+  if (e.target.id === 'lowmode') { try { localStorage.setItem('ssLowMode', e.target.value); } catch {} render(); return; }
   const sel = e.target.closest('[data-lowalt]'); if (!sel || !sel.value || busy) return;
   const pick = sel.value, n = lowFound.find(x => x.id === sel.dataset.lowalt); sel.value = '';
   if (!n) return;
   if (pick === 'skip') { skipFor(n.id); renderLow(); render(); showMsg('Skipped for a week.'); return; }
   if (!whoName()) { showMsg("Pick your name next to \"Who's working?\" first, so it's signed.", true); return; }
-  const qty = parseInt(sel.closest('.addrow').querySelector('[data-addqty]').value, 10) || n.make;
+  const qty = parseInt(sel.closest('.addrow').querySelector('[data-addqty]').value, 10) || makeFor(n);
   busy = true; showMsg('Saving…');
   try {
     await sendToList({ variant: n.id, product_id: n.product.id, product_title: n.product.title, variant_title: n.title, sku: n.sku,
