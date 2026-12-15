@@ -732,7 +732,10 @@ function needFor(n) {
   if (n.isXmas) return { need: n.rate * (m === 'wind' ? daysToEnd() : toX), till: `to last to ${(m === 'wind' ? lowEnd() : new Date(new Date().getFullYear(), 11, 24)).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}` };
   // 3-month batch = what it sold in the same 3 months last year; new products use their recent pace
   const bau = n.lastYear > 0 ? n.lastYear : n.steady * LOW_COVER_DAYS;
-  if (m === 'q4' && n.rate * Math.max(toX, 42) > bau) return { need: n.rate * Math.max(toX, 42), till: 'for the Christmas rush' };
+  // Busy modes: first cover what sells at today's pace until the end date, then the 3 months after
+  const rush = m === 'wind' ? n.rate * daysToEnd() : m === 'q4' ? n.rate * toX : 0;
+  const tail = n.lastYear > 0 ? '3 months after (same time last year)' : 'about 3 months after';
+  if (rush > 0) return { need: rush + bau, till: `to get through the rush plus ${tail}` };
   return { need: bau, till: n.lastYear > 0 ? 'for 3 months (same time last year)' : 'for about 3 months' };
 }
 function makeFor(n) { const { need } = needFor(n); const short = Math.max(0, need - Math.max(0, n.avail)); return Math.max(n.min, n.min < 15 && short <= 10 ? Math.ceil(short) : Math.ceil(short / 5) * 5); }
