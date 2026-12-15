@@ -360,6 +360,7 @@ function render() {
   document.getElementById('title').textContent = TABS.find(t => t[0] === tab)[1];
   document.body.dataset.stage = tab;
   const isLow = tab === 'low';
+  ['sort', 'view', 'cat', 'printbtn'].forEach(id => { const x = document.getElementById(id); if (x) x.hidden = isLow || (isDone && id !== 'cat' && id !== 'printbtn'); });
   document.getElementById('list').hidden = isLow;
   document.querySelector('#prodarea .head').hidden = isLow || isDone;
   if (isLow) { renderLow(); return; }
@@ -748,7 +749,7 @@ function renderLow() {
   const desc = md === 'wind' ? `will sell out before ${endTxt}. Make amounts only cover until then.` : md === 'q4' ? 'will sell out within 3 weeks at today\'s busy pace. Make amounts reach Christmas Eve, at least 6 weeks.' : 'will sell out within 2 weeks. Make amounts cover about 3 months.';
   el.innerHTML = `<div class="lowhead"><div><b>${list.length} running low</b> <span>${outN ? outN + ' sold out · ' : ''}${desc} Sold out and best sellers first. Nothing goes on the Make list until you add it.${onOrderN ? ` ${onOrderN} more are low but already on the Order list, so they're left off.` : ''}</span></div>
     <div class="modes"><select id="lowmode" aria-label="Mode">${[['bau', 'Mode: Business as usual'], ['q4', 'Mode: Q4 build-up'], ['wind', 'Mode: Wind-down']].map(([v, t]) => `<option value="${v}" ${md === v ? 'selected' : ''}>${t}${v === autoMode() ? ' (auto)' : ''}</option>`).join('')}</select>
-    ${md === 'wind' ? `<label class="on">until <input type="date" id="lowend" value="${lowEnd().toISOString().slice(0, 10)}"></label>` : ''}</div></div>
+    ${md === 'wind' ? `<label class="on">until <input type="date" id="lowend" value="${(d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(lowEnd())}"></label>` : ''}</div></div>
     ${lowOpen ? `<div class="lowbody">${list.map(n => {
       const img = n.media?.nodes?.[0]?.preview?.image?.url || n.product.featuredMedia?.preview?.image?.url || '';
       const vt = n.title && n.title !== 'Default Title' ? n.title : '';
