@@ -832,7 +832,7 @@ function listChip(st) {
 function rowHtml(l) {
   const av = live[l.variant] ? live[l.variant].available : num(l.available), open = openId === l.id;
   const pri = priOf(l);
-  const priChip = `<span class="chip pri ${(pri || 'low').toLowerCase()}">${esc(pri || 'Low')}</span>`;
+  const priChip = `<span class="chip pri ${(pri || 'low').toLowerCase()}">${esc((pri || 'Low').replace(/^Sale /, 'Sale · '))} priority</span>`;
   const avNow = live[l.variant]?.available ?? num(l.available);
   const sold8w = num(l.sold_window) ?? 0;
   const chips = [
