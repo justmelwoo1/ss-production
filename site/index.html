@@ -56,6 +56,7 @@
   .chip.urgent { background:var(--ruby); color:#fff; } .chip.high { background:var(--dusty); color:#7a2333; }
   .chip.pri { min-width:58px; justify-content:center; }
   .chip.medium { background:#F6E1CF; color:#8a4f1f; } .chip.low { background:#DCE7F5; color:#2F5384; }
+  .row.justsaved { background:#eef6ef !important; transition:background .6s; }
   .stockbtn { display:block; width:100%; max-width:120px; margin:6px auto 0; padding:6px 4px; border:1px solid var(--ink); background:#fff; color:var(--ink); font:inherit; font-size:12px; font-weight:600; cursor:pointer; border-radius:0; }
   .stockbtn:hover { background:#f4f4f4; }
   .stockbtn.on { background:#2E7D4F; border-color:#2E7D4F; color:#fff; }
@@ -549,16 +550,25 @@ async function saveEdit(id) {
     fields.push({ key: 'flag_by', value: val('flag') ? `${shortDay()} – ${whoName()}` : '' });
     if (!val('flag')) fields.push({ key: 'flag_note', value: '' });
   }
-  if (!fields.length) { showMsg('Nothing changed.'); return; }
+  if (!fields.length) { openId = null; render(); return; }
   busy = true; showMsg('Saving…');
+  const sb = box.querySelector('[data-save]'); if (sb) { sb.textContent = 'Saving…'; sb.disabled = true; }
+  let saved = false;
   try {
     const d = await gql(`mutation($id:ID!,$m:MetaobjectUpdateInput!){ metaobjectUpdate(id:$id, metaobject:$m){ userErrors{ field message } } }`, { id, m: { fields } });
     const ue = d.metaobjectUpdate.userErrors;
     if (ue.length) throw new Error(ue.map(e => e.message).join(', '));
     fields.forEach(x => l[x.key] = x.value);
     showMsg(`Saved: ${shortTitle(l.product_title)}${l.variant_title && l.variant_title !== 'Default Title' ? ' – ' + l.variant_title : ''}.`);
-  } catch (e) { showMsg("Couldn't save: " + e.message, true); }
-  busy = false; render();
+    saved = true;
+  } catch (e) { showMsg("Couldn't save: " + e.message, true); if (sb) { sb.textContent = 'Save'; sb.disabled = false; } }
+  busy = false;
+  if (saved) {
+    if (document.activeElement) document.activeElement.blur();
+    openId = null; render();
+    const r = document.querySelector(`.row[data-id="${CSS.escape(id)}"]`);
+    if (r) { r.classList.add('justsaved'); setTimeout(() => r.classList.remove('justsaved'), 1600); }
+  }
 }
 function printList() {
   const rows = (window._rows || []).filter(l => tab === 'done' || (num(l.make_quantity) ?? 1) !== 0);
@@ -888,7 +898,7 @@ function openZoom(el) { const lb = document.getElementById('lightbox'); lb.query
 document.getElementById('lightbox').addEventListener('click', () => document.getElementById('lightbox').hidden = true);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.getElementById('lightbox').hidden = true; });
 document.getElementById('list').addEventListener('click', e => { const sb = e.target.closest('[data-stock]'); if (sb) { e.stopPropagation(); const l = (window._rows || []).find(x => x.id === sb.dataset.stock) || lines.find(x => x.id === sb.dataset.stock); if (l) applyMove([l], sb.classList.contains('on') ? 'prepnotadded' : 'prepadded'); return; } const nl = e.target.closest('[data-note]'); if (nl) { e.stopPropagation(); openId = nl.dataset.note; render(); setTimeout(() => { const t = document.querySelector(`[data-edit="${CSS.escape(nl.dataset.note)}"] [data-f="notes"]`); if (t) { t.focus(); t.scrollIntoView({ block: 'center' }); } }, 50); return; } const z = e.target.closest('.zoom'); if (z) { e.stopPropagation(); openZoom(z); return; } const sv = e.target.closest('[data-save]'); if (sv) { saveEdit(sv.dataset.save); return; } const cl = e.target.closest('[data-close]'); if (cl) { openId = null; render(); return; } if (e.target.closest('select, input, textarea, .edit')) return; const r = e.target.closest('.row'); if (r) { openId = openId === r.dataset.id ? null : r.dataset.id; render(); } });
-document.getElementById('list').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('row')) { e.preventDefault(); e.target.click(); } });
+document.getElementById('list').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input[data-f]')) { const ed = e.target.closest('[data-edit]'); if (ed) { e.preventDefault(); saveEdit(ed.dataset.edit); return; } } if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('row')) { e.preventDefault(); e.target.click(); } });
 document.getElementById('list').addEventListener('focusout', () => setTimeout(() => { if (render.pending) render(); }, 200));
 document.getElementById('list').addEventListener('change', e => {
   const t = e.target;
