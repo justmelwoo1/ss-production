@@ -802,6 +802,7 @@ function deptOf(n) {
   if (/lanyard/i.test(pt)) return 'Lanyards';
   if (/velour/i.test(t)) return 'Velour pouches + gift bags';
   if (/^[^-]*word charms?\s*\(/i.test(t) || (/OPTIONS_HIDDEN/i.test(pt) && /word charm/i.test(t) && !/bracelet/i.test(t))) return 'Word charms';
+  if (/lucky dip|mystery|bundle/i.test(both)) return 'Gift bundles + Lucky Dips';
   if (/create your own bracelet/i.test(t)) return 'Create your own bracelets';
   if (/bracelet|sweetheart/i.test(both)) return 'Bracelets';
   if (/stainless/i.test(pt)) return 'Stainless steel';
@@ -809,7 +810,6 @@ function deptOf(n) {
   if (/huggie|sterling/i.test(both)) return 'Sterling silver + huggies';
   if (/necklace/i.test(both)) return 'Necklaces';
   if (/statement|dangle|acrylic|resin/i.test(both)) return 'Acrylic + statement dangles';
-  if (/lucky dip|mystery|bundle/i.test(both)) return 'Gift bundles + Lucky Dips';
   if (/pin|badge/i.test(pt)) return 'Pins + badges';
   return 'Other';
 }
