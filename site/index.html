@@ -738,7 +738,7 @@ async function loadLow() {
       if (/gwp/i.test(p.productType || '') || /free gift/i.test(title) || tags.includes('free gift') || tags.includes('product_type:free_gift')) return null; // free gifts run separately
       const isXmas = tags.includes('collection:christmas');
       const toXmas = Math.ceil((new Date(new Date().getFullYear(), 11, 24) - new Date()) / 86400000);
-      if (isXmas && toXmas < 0) return null;                                         // Christmas is over, don't chase it
+      if (isXmas && Date.now() >= xmasPostClose().getTime()) return null;          // Christmas post has closed: don't make more Christmas stock
       const sold56 = s56[n.id] || 0, sold7 = soldIn({ variant: n.id }, 168);
       if (sold56 < 6 && sold7 < 3) return null;                                     // under about 1 a week: not worth chasing
       const rate = Math.max(sold7 / 7, sold56 / 56);
@@ -746,7 +746,7 @@ async function loadLow() {
       const avail = n.inventoryQuantity ?? 0;
       const days = rate > 0 ? avail / rate : Infinity;
       // Bought in, not made: reorder lead time (Mel 21 Dec: pouches about 8 weeks, word charms about 12)
-      const lead = /word charm/i.test(title) ? 84 : /pouch/i.test(title) && /velour/i.test(title) ? 56 : 0;
+      const lead = /word charm/i.test(title) ? 84 : /velour/i.test(title) && /pouch|gift bag/i.test(title) ? 56 : 0;
       if (!(avail <= 0 || days <= Math.max(LOW_FLAG_DAYS, lead + 14))) return null;
       const isBracelet = /bracelet/i.test(p.productType || '') || /bracelet/i.test(title);
       const min = isBracelet ? 4 : 15;
@@ -761,10 +761,12 @@ async function loadLow() {
 //  Q4        = Oct to early Dec build-up: 3 weeks warning at today's pace, make enough to reach Christmas Eve at today's pace
 //  Wind-down = last days before Christmas or the end of a sale: only what sells out before the end date, made to last until then
 // Auto picks by date (Oct 1–Dec 10 Q4, Dec 11–24 Wind-down, else BAU); anyone can switch it.
-function lowEnd() { let v = ''; try { v = localStorage.getItem('ssLowEnd') || ''; } catch {} if (v) return new Date(v + 'T23:59'); const y = new Date().getFullYear(); return new Date(y, 11, 24); }
+// Last day to order for Christmas delivery: Express Post cut-off, midday 22 Dec
+function xmasPostClose() { return new Date(new Date().getFullYear(), 11, 22, 12, 0); }
+function lowEnd() { let v = ''; try { v = localStorage.getItem('ssLowEnd') || ''; } catch {} if (v) return new Date(v + 'T23:59'); return xmasPostClose(); }
 function daysToEnd() { return Math.max(1, Math.ceil((lowEnd() - new Date()) / 86400000)); }
 function daysToXmasEve() { return Math.ceil((new Date(new Date().getFullYear(), 11, 24) - new Date()) / 86400000); }
-function autoMode() { const d = new Date(), m = d.getMonth(), day = d.getDate(); if (m === 11 && day >= 11 && day <= 24) return 'wind'; if (m >= 9 && !(m === 11 && day > 24)) return 'q4'; return 'bau'; }
+function autoMode() { const d = new Date(), m = d.getMonth(), day = d.getDate(); if (m === 11 && d >= xmasPostClose()) return 'bau'; if (m === 11 && day >= 11) return 'wind'; if (m >= 9) return 'q4'; return 'bau'; }
 function lowMode() { let m = ''; try { m = localStorage.getItem('ssLowMode') || ''; } catch {} return m || autoMode(); }
 // Christmas items follow the mode (end date / Christmas Eve). Evergreen items always get at least
 // a 3-month batch (Runners, Gymnastics keep selling after Christmas) and at least 2 weeks' warning.
