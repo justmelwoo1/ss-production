@@ -796,6 +796,24 @@ function makeWhy(n) {
   const short = Math.max(0, Math.ceil(need - Math.max(0, n.avail)));
   return short < n.min ? `needs ${short} ${till} · min batch ${n.min}` : `needs ${short} ${till}`;
 }
+// Departments, like the Merchbees low stock emails
+function deptOf(n) {
+  const t = n.product?.title || '', pt = n.product?.productType || '', both = t + ' ' + pt;
+  if (/lanyard/i.test(pt)) return 'Lanyards';
+  if (/velour/i.test(t)) return 'Velour pouches + gift bags';
+  if (/^[^-]*word charms?\s*\(/i.test(t) || (/OPTIONS_HIDDEN/i.test(pt) && /word charm/i.test(t) && !/bracelet/i.test(t))) return 'Word charms';
+  if (/create your own bracelet/i.test(t)) return 'Create your own bracelets';
+  if (/bracelet|sweetheart/i.test(both)) return 'Bracelets';
+  if (/stainless/i.test(pt)) return 'Stainless steel';
+  if (/sparklefest|circle/i.test(pt)) return 'Circle studs + dangles';
+  if (/huggie|sterling/i.test(both)) return 'Sterling silver + huggies';
+  if (/necklace/i.test(both)) return 'Necklaces';
+  if (/statement|dangle|acrylic|resin/i.test(both)) return 'Acrylic + statement dangles';
+  if (/lucky dip|mystery|bundle/i.test(both)) return 'Gift bundles + Lucky Dips';
+  if (/pin|badge/i.test(pt)) return 'Pins + badges';
+  return 'Other';
+}
+let lowDept = '';
 function lowVisible() {
   const skip = skipMap(), week = 7 * 86400000;
   const stageName = { make: 1, prep: 1, prod: 1 };
@@ -813,7 +831,11 @@ function renderLow() {
   el.hidden = false;
   if (!lowReady) { el.innerHTML = '<div class="status" style="padding:16px">Checking every product\'s stock against how fast it sells…</div>'; return; }
   const q = document.getElementById('q').value.trim();
-  const list = lowVisible().filter(n => matches(q, [n.product.title, n.title, n.sku, n.product.productType]));
+  const all = lowVisible().filter(n => matches(q, [n.product.title, n.title, n.sku, n.product.productType]));
+  const depts = {}; all.forEach(n => { const d = deptOf(n); depts[d] = (depts[d] || 0) + 1; });
+  if (lowDept && !depts[lowDept]) lowDept = '';
+  const list = lowDept ? all.filter(n => deptOf(n) === lowDept) : all;
+  const deptSel = `<select id="lowdept" aria-label="Department"><option value="">All departments (${all.length})</option>${Object.keys(depts).sort().map(d => `<option value="${esc(d)}" ${d === lowDept ? 'selected' : ''}>${esc(d)} (${depts[d]})</option>`).join('')}</select>`;
   if (!list.length) { el.innerHTML = '<div class="empty" style="padding:16px">Nothing running low right now.</div>'; return; }
   el.hidden = false;
   const outN = list.filter(n => n.avail <= 0).length;
@@ -822,7 +844,7 @@ function renderLow() {
   const endTxt = lowEnd().toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
   const desc = md === 'wind' ? `Christmas items: only enough to last to ${endTxt}. Everything else: a 3-month batch.` : md === 'q4' ? 'Busy-season pace, 3 weeks warning. Everyday items get a 3-month batch or more.' : '2 weeks warning, 3-month batches.';
   el.innerHTML = `<div class="lowhead"><div><b>${list.length} running low</b> <span>${outN ? outN + ' sold out · ' : ''}${desc} Sold out and best sellers first. Nothing goes on the Make list until you add it.${onOrderN ? ` ${onOrderN} more are low but already on the Order list, so they're left off.` : ''}</span></div>
-    <div class="modes"><select id="lowmode" aria-label="Mode">${[['bau', 'Mode: Business as usual'], ['q4', 'Mode: Q4 build-up'], ['wind', 'Mode: Wind-down']].map(([v, t]) => `<option value="${v}" ${md === v ? 'selected' : ''}>${t}${v === autoMode() ? ' (auto)' : ''}</option>`).join('')}</select>
+    <div class="modes">${deptSel}<select id="lowmode" aria-label="Mode">${[['bau', 'Mode: Business as usual'], ['q4', 'Mode: Q4 build-up'], ['wind', 'Mode: Wind-down']].map(([v, t]) => `<option value="${v}" ${md === v ? 'selected' : ''}>${t}${v === autoMode() ? ' (auto)' : ''}</option>`).join('')}</select>
     ${md === 'wind' ? `<label class="on">until <input type="date" id="lowend" value="${(d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(lowEnd())}"></label>` : ''}</div></div>
     ${lowOpen ? `<div class="lowbody">${list.map(n => {
       const img = n.media?.nodes?.[0]?.preview?.image?.url || n.product.featuredMedia?.preview?.image?.url || '';
@@ -846,6 +868,7 @@ document.getElementById('lowpanel').addEventListener('click', e => {
 });
 document.getElementById('lowpanel').addEventListener('input', e => { const t = e.target.closest('[data-lownote]'); if (t) setLowNote(t.dataset.lownote, t.value.trim()); });
 document.getElementById('lowpanel').addEventListener('change', async e => {
+  if (e.target.id === 'lowdept') { lowDept = e.target.value; renderLow(); return; }
   if (e.target.id === 'lowmode') { try { localStorage.setItem('ssLowMode', e.target.value === autoMode() ? '' : e.target.value); } catch {} render(); return; }
   if (e.target.id === 'lowend') { try { localStorage.setItem('ssLowEnd', e.target.value); } catch {} render(); return; }
   const sel = e.target.closest('[data-lowalt]'); if (!sel || !sel.value || busy) return;
