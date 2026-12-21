@@ -745,11 +745,13 @@ async function loadLow() {
       const steady = (s182[n.id] || sold56) / 182 || sold56 / 56;
       const avail = n.inventoryQuantity ?? 0;
       const days = rate > 0 ? avail / rate : Infinity;
-      if (!(avail <= 0 || days <= LOW_FLAG_DAYS)) return null;
+      // Bought in, not made: reorder lead time (Mel 21 Dec: pouches about 8 weeks, word charms about 12)
+      const lead = /word charm/i.test(title) ? 84 : /pouch/i.test(title) && /velour/i.test(title) ? 56 : 0;
+      if (!(avail <= 0 || days <= Math.max(LOW_FLAG_DAYS, lead + 14))) return null;
       const isBracelet = /bracelet/i.test(p.productType || '') || /bracelet/i.test(title);
       const min = isBracelet ? 4 : 15;
       const why = avail <= 0 ? 'sold out' : `about ${Math.max(1, Math.round(days))} days left`;
-      return { ...n, sold56, sold7, avail, days: avail <= 0 ? -1 : days, rate, steady, isXmas, min, why, lastYear: sLY[n.id] || 0, trend: sLY8[n.id] >= 10 ? Math.min(1.5, Math.max(0.5, sold56 / sLY8[n.id])) : 1 };
+      return { ...n, sold56, sold7, avail, days: avail <= 0 ? -1 : days, rate, steady, isXmas, min, why, lead, lastYear: sLY[n.id] || 0, trend: sLY8[n.id] >= 10 ? Math.min(1.5, Math.max(0.5, sold56 / sLY8[n.id])) : 1 };
     }).filter(Boolean);
   } catch (e) { console.warn('running low', e); }
   lowReady = true; render();
@@ -766,7 +768,7 @@ function autoMode() { const d = new Date(), m = d.getMonth(), day = d.getDate();
 function lowMode() { let m = ''; try { m = localStorage.getItem('ssLowMode') || ''; } catch {} return m || autoMode(); }
 // Christmas items follow the mode (end date / Christmas Eve). Evergreen items always get at least
 // a 3-month batch (Runners, Gymnastics keep selling after Christmas) and at least 2 weeks' warning.
-function flagDaysFor(n) { const m = lowMode(); const md = m === 'wind' ? daysToEnd() : m === 'q4' ? 21 : 14; return n.isXmas ? md : Math.max(14, md); }
+function flagDaysFor(n) { const m = lowMode(); const md = m === 'wind' ? daysToEnd() : m === 'q4' ? 21 : 14; if (n.lead) return n.lead + 14; return n.isXmas ? md : Math.max(14, md); }
 function needFor(n) {
   const m = lowMode(), toX = Math.max(daysToXmasEve(), 1);
   if (n.isXmas) return { need: n.rate * (m === 'wind' ? daysToEnd() : toX), till: `to last to ${(m === 'wind' ? lowEnd() : new Date(new Date().getFullYear(), 11, 24)).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}` };
@@ -780,6 +782,7 @@ function needFor(n) {
   if (m === 'wind' && n.lastYear > 0) bau = Math.max(0, bau * (1 - Math.min(daysToEnd(), LOW_COVER_DAYS) / LOW_COVER_DAYS));
   const tr = n.lastYear > 0 && Math.abs(trend - 1) >= 0.1 ? `, ${trend > 1 ? 'up' : 'down'} ${Math.round(Math.abs(trend - 1) * 100)}% on last year` : '';
   const tail = n.lastYear > 0 ? `3 months after (same time last year${tr})` : 'about 3 months after';
+  if (n.lead) { const wait = (n.steady || n.rate) * n.lead; /* 6-month pace, not the Christmas peak */ return { need: wait + bau, till: `to cover ${Math.round(n.lead / 7)} weeks for delivery plus ${tail}` }; }
   if (rush > 0) return { need: rush + bau, till: `to get through the rush plus ${tail}` };
   return { need: bau, till: n.lastYear > 0 ? `for 3 months (same time last year${tr})` : 'for about 3 months' };
 }
@@ -826,12 +829,17 @@ function renderLow() {
           <div class="on">${n.sold7} sold this week · ${n.sold56} in 8 weeks</div>
           <input type="text" class="lownote" data-lownote="${esc(n.id)}" value="${esc(lowNotes[n.id] || '')}" placeholder="+ Add note" aria-label="Note for ${esc(shortTitle(n.product.title))}"></div>
         <div class="stock">${n.avail}<div class="on">available</div></div>
-        <label><span class="on">Make</span><input type="number" min="1" inputmode="numeric" value="${makeFor(n)}" data-addqty="${esc(n.id)}"><span class="on" style="display:block;font-size:11px;line-height:1.3;margin-top:4px">${esc(makeWhy(n))}</span></label>
-        <div class="go"><button class="btn" type="button" data-add="${esc(n.id)}">Add to Make list</button>
+        <label><span class="on">${n.lead ? 'Order' : 'Make'}</span><input type="number" min="1" inputmode="numeric" value="${makeFor(n)}" data-addqty="${esc(n.id)}"><span class="on" style="display:block;font-size:11px;line-height:1.3;margin-top:4px">${esc(makeWhy(n))}</span></label>
+        <div class="go">${n.lead ? `<button class="btn" type="button" data-loworder="${esc(n.id)}">Send to Orders</button>` : `<button class="btn" type="button" data-add="${esc(n.id)}">Add to Make list</button>`}
           <select class="lowalt" data-lowalt="${esc(n.id)}" aria-label="Other options"><option value="">Or…</option><option value="parts">Out of parts: send to Orders</option><option value="stock">Out of stock: send to Orders</option><option value="discontinued">Discontinue</option><option value="skip">Skip for a week</option></select></div>
       </div>`;
     }).join('')}</div>` : ''}`;
 }
+document.getElementById('lowpanel').addEventListener('click', e => {
+  const b = e.target.closest('[data-loworder]'); if (!b) return;
+  const sel = b.closest('.addrow').querySelector('[data-lowalt]'); if (!sel) return;
+  sel.value = 'stock'; sel.dispatchEvent(new Event('change', { bubbles: true }));
+});
 document.getElementById('lowpanel').addEventListener('input', e => { const t = e.target.closest('[data-lownote]'); if (t) setLowNote(t.dataset.lownote, t.value.trim()); });
 document.getElementById('lowpanel').addEventListener('change', async e => {
   if (e.target.id === 'lowmode') { try { localStorage.setItem('ssLowMode', e.target.value === autoMode() ? '' : e.target.value); } catch {} render(); return; }
