@@ -732,7 +732,7 @@ async function loadLow() {
       if (/q$/i.test(n.sku || '')) return null;                                  // Q = quit
       if (n.inventoryItem && n.inventoryItem.tracked === false) return null;       // stock not tracked
       if ((n.inventoryQuantity ?? 0) < -10) return null;                            // services like resizing run negative
-      if (/^(resize|change|upsize|add a|add an)\b/i.test(title) || /resize|change this word|upsize/i.test(title)) return null;
+      if (/^(resize|change|upsize)\b/i.test(title) || /resize|change this word|upsize/i.test(title)) return null;
       if (/word charm/i.test(title) || /gift (card|voucher)/i.test(title)) return null; // ordered, not made
       if (tags.includes('collection:sale') && !/lucky dip/i.test(title)) return null;
       if (/gwp/i.test(p.productType || '') || /free gift/i.test(title) || tags.includes('free gift') || tags.includes('product_type:free_gift')) return null; // free gifts run separately
