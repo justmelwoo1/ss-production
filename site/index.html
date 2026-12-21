@@ -61,6 +61,10 @@
   .stockbtn:hover { background:#f4f4f4; }
   .stockbtn.on { background:#2E7D4F; border-color:#2E7D4F; color:#fff; }
   .stockbtn small { display:block; font-weight:400; font-size:11px; opacity:.9; margin-top:2px; }
+  .autonote { font-size:12px; color:var(--muted); margin-top:3px; }
+  .lownote { display:block; width:100%; max-width:320px; margin-top:6px; border:0; border-bottom:1px solid #ccc; background:transparent; font:inherit; font-size:12px; padding:3px 0; }
+  .lownote::placeholder { color:#555; text-decoration:underline; }
+  .lownote:focus { outline:none; border-bottom-color:var(--ink); }
   .notelink { display:block; border:0; background:none; padding:0; margin-top:4px; font:inherit; font-size:12px; color:#555; text-decoration:underline; cursor:pointer; text-align:left; }
   .notelink:hover { color:#141414; }
   .row .sku { font-size:12px; color:var(--muted); margin-top:3px; }
@@ -437,6 +441,12 @@ function moveSelect(l, label = 'Move') {
   const grp = (title, keys) => { const o = opts.filter(([v]) => keys.includes(v)); return o.length ? `<optgroup label="${title}">${o.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</optgroup>` : ''; };
   return `<select class="move" data-move="${esc(l.id)}" aria-label="Move ${esc(shortTitle(l.product_title))}"><option value="">${label}</option>${grp('Move', ['tomake', 'toprep', 'toproduction', 'done'])}${grp('Orders', ['parts', 'stock'])}${grp('Set aside', ['snooze', 'discontinued', 'exclude'])}</select>`;
 }
+// The app writes "Added by …" / "Running low: …" itself. Keep that apart from the team's own note.
+const AUTO_NOTE = /^\s*((?:Running low: [^\n]*?· added by [^\n]*?\d{1,2} [A-Z][a-z]{2})|(?:Added by [^\n]*?\d{1,2} [A-Z][a-z]{2})|(?:From low stock report[^\n]*?\d{1,2} [A-Z][a-z]{2}\.?)|(?:From Low stock \([^)\n]*\)))\s*(?:[.·–-]\s*)?/;
+function splitNote(t) { t = String(t || ''); const m = t.match(AUTO_NOTE); return m ? { auto: m[1].trim(), mine: t.slice(m[0].length).trim() } : { auto: '', mine: t.trim() }; }
+function joinNote(auto, mine) { return [auto, mine].filter(Boolean).join('\n'); }
+const lowNotes = (() => { try { return JSON.parse(localStorage.getItem('ssLowNotes') || '{}'); } catch { return {}; } })();
+function setLowNote(id, v) { if (v) lowNotes[id] = v; else delete lowNotes[id]; try { localStorage.setItem('ssLowNotes', JSON.stringify(lowNotes)); } catch {} }
 function whoName() { try { return localStorage.getItem('ssWho') || ''; } catch (e) { return ''; } }
 function shortDay() { return new Date().toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }); }
 function todayIso() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
@@ -530,7 +540,7 @@ function editHtml(l) {
     <label>Make<input type="number" min="0" step="1" inputmode="numeric" data-f="make" value="${esc(num(l.make_quantity) ?? '')}"></label>
     <label>Priority<select data-f="urgent"><option value="">${esc(l.priority || 'As planned')}</option><option value="true" ${l.urgent_manual === 'true' ? 'selected' : ''}>Urgent</option></select></label>
     <label>Flag for Mel<select data-f="flag"><option value="">No flag</option>${reasons.map(r => `<option ${r === l.flag ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
-    <label>Note<textarea rows="1" data-f="notes" placeholder="Add a note for this line">${esc(l.notes || '')}</textarea></label>
+    <label>Note<textarea rows="1" data-f="notes" placeholder="Add a note for this line">${esc(splitNote(l.notes).mine)}</textarea></label>
     <div class="acts"><button class="btn" type="button" data-save="${id}">Save changes</button><button class="btn ghost" type="button" data-close="${id}">Close</button></div>
   </div>`;
 }
@@ -544,7 +554,7 @@ async function saveEdit(id) {
   if (mk !== '' && (!/^\d+$/.test(mk))) { showMsg('Make needs to be a whole number.', true); return; }
   if (mk !== String(num(l.make_quantity) ?? '')) fields.push({ key: 'make_quantity', value: mk || '0' });
   if (val('urgent') !== (l.urgent_manual === 'true' ? 'true' : '')) fields.push({ key: 'urgent_manual', value: val('urgent') ? 'true' : 'false' });
-  if (val('notes') !== (l.notes || '')) fields.push({ key: 'notes', value: val('notes') });
+  { const sp = splitNote(l.notes); if (val('notes') !== sp.mine) fields.push({ key: 'notes', value: joinNote(sp.auto, val('notes')) }); }
   if (val('flag') !== (l.flag || '')) {
     fields.push({ key: 'flag', value: val('flag') });
     fields.push({ key: 'flag_by', value: val('flag') ? `${shortDay()} – ${whoName()}` : '' });
@@ -664,7 +674,7 @@ async function addClick(e) {
     ['on_table', toPrep ? 'true' : 'false'], ['made', 'false'], ['special_making', 'false'], ['stock_added', 'false'], ['stock_added_note', '-'],
     ['finished_on', ''], ['flag', ''], ['urgent_manual', 'false'], ['sold_7d', String(sold7)],
     ['pulled_by', toPrep ? by : '-'], ...(toPrep ? [['pulled_on', todayIso()]] : []),
-    ['notes', fromLow ? `Running low: ${n.why} · added by ${whoName()} ${shortDay()}` : `Added by ${whoName()} ${shortDay()}`],
+    ['notes', joinNote(fromLow ? `Running low: ${n.why} · added by ${whoName()} ${shortDay()}` : `Added by ${whoName()} ${shortDay()}`, fromLow ? (lowNotes[n.id] || '') : '')],
     ...(fromLow ? [['sold_window', String(n.sold56)]] : []),
   ].map(([key, value]) => ({ key, value }));
   busy = true; b.disabled = true; showMsg('Adding…');
@@ -675,6 +685,7 @@ async function addClick(e) {
     const f = {}; fields.forEach(x => f[x.key] = x.value); f.id = d.metaobjectUpsert.metaobject.id; f.stage = stageOf(f);
     lines = lines.filter(l => l.id !== f.id).concat(f);
     live[n.id] = { available: n.inventoryQuantity, active: true, img: n.media?.nodes?.[0]?.preview?.image?.url || n.product.featuredMedia?.preview?.image?.url || '', big: '' };
+    if (fromLow) setLowNote(n.id, '');
     showMsg(`Added to the ${toPrep ? 'Prep table' : 'Make list'}: ${shortTitle(n.product.title)}${n.title && n.title !== 'Default Title' ? ' – ' + n.title : ''} (make ${qty}).`);
     renderAdd(); renderLow();
   } catch (err) { showMsg("Couldn't add it: " + err.message, true); b.disabled = false; }
@@ -808,7 +819,8 @@ function renderLow() {
       return `<div class="addrow">
         ${img ? `<img src="${esc(img)}" alt="">` : '<div class="thumb"></div>'}
         <div style="min-width:0"><div class="name">${esc(shortTitle(n.product.title))}</div><div class="meta lowmeta"><span class="why ${n.avail <= 0 ? 'out' : ''}">${esc(n.avail <= 0 ? 'Sold out' : n.why)}</span>${n.sold56 >= 56 ? '<span class="tag best">Best seller</span>' : ''}${n.isXmas ? '<span class="tag">Christmas</span>' : ''}</div><div class="on" style="margin-top:3px">${esc([vt, n.sku].filter(Boolean).join(' · '))}</div>
-          <div class="on">${n.sold7} sold this week · ${n.sold56} in 8 weeks</div></div>
+          <div class="on">${n.sold7} sold this week · ${n.sold56} in 8 weeks</div>
+          <input type="text" class="lownote" data-lownote="${esc(n.id)}" value="${esc(lowNotes[n.id] || '')}" placeholder="+ Add note" aria-label="Note for ${esc(shortTitle(n.product.title))}"></div>
         <div class="stock">${n.avail}<div class="on">available</div></div>
         <label><span class="on">Make</span><input type="number" min="1" inputmode="numeric" value="${makeFor(n)}" data-addqty="${esc(n.id)}"><span class="on" style="display:block;font-size:11px;line-height:1.3;margin-top:4px">${esc(makeWhy(n))}</span></label>
         <div class="go"><button class="btn" type="button" data-add="${esc(n.id)}">Add to Make list</button>
@@ -816,6 +828,7 @@ function renderLow() {
       </div>`;
     }).join('')}</div>` : ''}`;
 }
+document.getElementById('lowpanel').addEventListener('input', e => { const t = e.target.closest('[data-lownote]'); if (t) setLowNote(t.dataset.lownote, t.value.trim()); });
 document.getElementById('lowpanel').addEventListener('change', async e => {
   if (e.target.id === 'lowmode') { try { localStorage.setItem('ssLowMode', e.target.value === autoMode() ? '' : e.target.value); } catch {} render(); return; }
   if (e.target.id === 'lowend') { try { localStorage.setItem('ssLowEnd', e.target.value); } catch {} render(); return; }
@@ -828,7 +841,8 @@ document.getElementById('lowpanel').addEventListener('change', async e => {
   busy = true; showMsg('Saving…');
   try {
     await sendToList({ variant: n.id, product_id: n.product.id, product_title: n.product.title, variant_title: n.title, sku: n.sku,
-      product_type: n.product.productType, make_quantity: qty, available: n.avail, notes: `From Low stock (${n.why})` }, pick);
+      product_type: n.product.productType, make_quantity: qty, available: n.avail, notes: joinNote(`From Low stock (${n.why})`, lowNotes[n.id] || '') }, pick);
+    setLowNote(n.id, '');
     showMsg(`${pick === 'discontinued' ? 'Discontinued' : 'Sent to Orders'}: ${shortTitle(n.product.title)}${n.title && n.title !== 'Default Title' ? ' – ' + n.title : ''}.`);
   } catch (err) { showMsg("Couldn't save: " + err.message, true); }
   busy = false; renderLow(); render();
@@ -870,7 +884,7 @@ function rowHtml(l) {
   let html = `<div class="row ${(pri || 'low').toLowerCase()} ${open ? 'open' : ''}" data-id="${esc(l.id)}" tabindex="0" role="button" aria-expanded="${open}">
     <input type="checkbox" class="tick" data-tick="${esc(l.id)}" ${ticked[l.id] ? 'checked' : ''} aria-label="Tick ${esc(shortTitle(l.product_title))}" />
     <div class="prod">${img}<div style="min-width:0"><div class="name">${esc(shortTitle(l.product_title))}</div>
-      <div class="meta">${priChip} ${chips}</div><div class="sku">${esc(l.variant_title && l.variant_title !== 'Default Title' ? l.variant_title + ' · ' : '')}${esc(l.sku || '')}</div>${l.stage !== 'done' ? `<button type="button" class="notelink" data-note="${esc(l.id)}">${l.notes ? 'Note: ' + esc(String(l.notes).length > 60 ? String(l.notes).slice(0, 60) + '…' : l.notes) : '+ Add note'}</button>` : ''}</div></div>
+      <div class="meta">${priChip} ${chips}</div><div class="sku">${esc(l.variant_title && l.variant_title !== 'Default Title' ? l.variant_title + ' · ' : '')}${esc(l.sku || '')}</div>${(() => { const sp = splitNote(l.notes); return (sp.auto ? `<div class="autonote">${esc(sp.auto)}</div>` : '') + (l.stage !== 'done' ? `<button type="button" class="notelink" data-note="${esc(l.id)}">${sp.mine ? 'Note: ' + esc(sp.mine.length > 60 ? sp.mine.slice(0, 60) + '…' : sp.mine) : '+ Add note'}</button>` : ''); })()}</div></div>
     <div class="r"><span class="avail ${av !== null && av !== undefined && av <= 0 ? 'zero' : ''}">${av ?? '–'}</span>${added}</div>
     <div class="r num hide-sm">${soldShown(l)}</div>
     <div class="r num hide-sm" style="font-weight:600">${money(l.risk_per_day)}</div>
