@@ -740,7 +740,8 @@ async function loadLow() {
       const toXmas = Math.ceil((new Date(new Date().getFullYear(), 11, 24) - new Date()) / 86400000);
       if (isXmas && Date.now() >= xmasPostClose().getTime()) return null;          // Christmas post has closed: don't make more Christmas stock
       const sold56 = s56[n.id] || 0, sold7 = soldIn({ variant: n.id }, 168);
-      if (sold56 < 6 && sold7 < 3) return null;                                     // under about 1 a week: not worth chasing
+      // Under about 1 a week: not worth chasing while there's stock, but still flag it once it sells out
+      if (sold56 < 6 && sold7 < 3 && !((n.inventoryQuantity ?? 0) <= 0 && sold56 > 0)) return null;
       const rate = Math.max(sold7 / 7, sold56 / 56);
       const steady = (s182[n.id] || sold56) / 182 || sold56 / 56;
       const avail = n.inventoryQuantity ?? 0;
