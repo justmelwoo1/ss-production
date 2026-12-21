@@ -747,7 +747,8 @@ async function loadLow() {
       const avail = n.inventoryQuantity ?? 0;
       const days = rate > 0 ? avail / rate : Infinity;
       // Bought in, not made: reorder lead time (Mel 21 Dec: pouches about 8 weeks, word charms about 12)
-      const lead = /word charm/i.test(title) ? 84 : /velour/i.test(title) && /pouch|gift bag/i.test(title) ? 56 : 0;
+      // Bought in ready to sell (no making): pouches, gift bags, word charms, lanyards
+      const lead = /word charm/i.test(title) ? 84 : (/velour/i.test(title) && /pouch|gift bag/i.test(title)) || (/lanyard/i.test(p.productType || '') && !/bundle/i.test(title + ' ' + (p.productType || ''))) ? 56 : 0;
       if (!(avail <= 0 || days <= Math.max(LOW_FLAG_DAYS, lead + 14))) return null;
       const isBracelet = /bracelet/i.test(p.productType || '') || /bracelet/i.test(title);
       const min = isBracelet ? 4 : 15;
