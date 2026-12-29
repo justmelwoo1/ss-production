@@ -806,6 +806,7 @@ async function loadLow() {
     }).filter(Boolean);
   } catch (e) { console.warn('running low', e); }
   lowReady = true; render();
+  try { const c = {}; lowVisible().forEach(n => { const k = deptOf(n) + (n.avail <= 0 ? ' [sold out]' : ''); c[k] = (c[k] || 0) + 1; }); console.log('SSLOW ' + JSON.stringify({ mode: lowMode(), total: lowVisible().length, c, sample: lowVisible().slice(0, 200).map(n => [deptOf(n), n.product.title.slice(0, 40), n.title, n.avail, n.sold7, n.sold56, Math.round(n.days), n.lead || 0]) })); } catch (e) {}
 }
 // Modes (agreed with Mel 16 Dec):
 //  BAU       = 2 weeks warning, make about 3 months at the steady 6-month rate
