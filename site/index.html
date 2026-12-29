@@ -561,6 +561,8 @@ function priOf(l) { return l.urgent_manual === 'true' ? 'Urgent' : (l.priority |
 // How many days the current stock lasts at today's pace (sold out = 0)
 function daysLeft(l) {
   if (l.sug) return l.n.avail <= 0 ? 0 : l.n.days;
+  const n = lowFound.find(x => x.id === l.variant);
+  if (n) return n.avail <= 0 ? 0 : n.days;
   const av = live[l.variant]?.available ?? num(l.available);
   if (av === null || av === undefined) return 9999;
   if (av <= 0) return 0;
@@ -793,7 +795,14 @@ async function loadLow() {
       const isBracelet = /bracelet/i.test(p.productType || '') || /bracelet/i.test(title);
       const min = isBracelet ? 4 : 15;
       const why = avail <= 0 ? 'sold out' : `about ${Math.max(1, Math.round(days))} days left`;
-      return { ...n, sold56, sold7, avail, days: avail <= 0 ? -1 : days, rate, steady, isXmas, min, why, lead, lastYear: sLY[n.id] || 0, trend: sLY8[n.id] >= 10 ? Math.min(1.5, Math.max(0.5, sold56 / sLY8[n.id])) : 1 };
+      const o = { ...n, sold56, sold7, avail, rate7: sold7 / 7, rate56: sold56 / 56, steady, isXmas, min, lead, lastYear: sLY[n.id] || 0, trend: sLY8[n.id] >= 10 ? Math.min(1.5, Math.max(0.5, sold56 / sLY8[n.id])) : 1 };
+      // Pace depends on the mode: business as usual uses the steadier 6-month pace (or this week if higher),
+      // busy modes use the last 8 weeks (or this week if higher). Worked out live so switching mode updates it.
+      return Object.defineProperties(o, {
+        rate: { get() { return lowMode() === 'bau' ? Math.max(this.rate7, this.steady) : Math.max(this.rate7, this.rate56); } },
+        days: { get() { return this.avail <= 0 ? -1 : (this.rate > 0 ? this.avail / this.rate : Infinity); } },
+        why: { get() { return this.avail <= 0 ? 'sold out' : `about ${Math.max(1, Math.round(this.days))} days left`; } },
+      });
     }).filter(Boolean);
   } catch (e) { console.warn('running low', e); }
   lowReady = true; render();
@@ -1033,6 +1042,7 @@ document.getElementById('makebar').addEventListener('change', e => {
   b.textContent = NEW ? 'Back to the old Make list' : 'Try the new Make list (low stock built in)';
   b.addEventListener('click', () => { try { localStorage.setItem('ssNewMake', NEW ? '' : '1'); } catch {} location.reload(); });
   if (NEW) { if (tab === 'low') tab = 'make'; document.getElementById('sort').value = 'days'; }
+  else { document.querySelector('#sort option[value="days"]').remove(); document.getElementById('sort').value = 'risk'; }
 })();
 
 // Which list a product is on (Orders or set aside), in plain words
