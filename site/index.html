@@ -112,6 +112,7 @@
   .chip.days.hot { border-color:#BF4357; color:#BF4357; }
   .chip.up { background:#FFF4D6; color:#7a5a00; }
   .row.sug { background:#FFFBFB; }
+  .row.sug .c.make { border:0; padding:0; min-width:0; }
   .row.sug .make input { width:64px; height:36px; border:1px solid var(--ink); text-align:center; font:inherit; font-weight:700; }
   #makebar { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; justify-content:space-between; padding:10px 12px; margin:0 0 8px; background:#FBF4F5; font-size:13px; }
   #makebar select, #makebar input[type=date] { height:34px; border:1px solid #ddd; background:#fff; font:inherit; font-size:13px; padding:0 8px; }
@@ -406,13 +407,12 @@ function render() {
   document.getElementById('soldhead').textContent = sort.startsWith('h') ? 'Sold ' + sort.slice(1) + 'h' : 'Sold 7d';
   const dept = NEW ? document.getElementById('dept').value : '', prif = NEW ? document.getElementById('prif').value : '';
   const showSug = NEW && tab === 'make' ? makeShow : 'added';
-  const qv = q === '#breakdown' ? '' : q;
   let rows = (showSug === 'sug' ? [] : lines.filter(l => inTab(l, tab))).concat(NEW && tab === 'make' && showSug !== 'added' ? sugLines() : [])
     .filter(l => !cat || NEW || l.product_type === cat)
     .filter(l => !dept || lineDept(l) === dept)
     .filter(l => !prif || (priOf(l) || 'Low') === prif)
     .filter(l => tab !== 'prod' || document.getElementById('age').value !== 'old' || TODAY - addedDay(l) > 7)
-    .filter(l => matches(qv, [l.product_title, l.variant_title, l.sku, l.product_type, l.finished_on, niceDate(l.finished_on), l.stock_added_note, l.pulled_by]))
+    .filter(l => matches(q, [l.product_title, l.variant_title, l.sku, l.product_type, l.finished_on, niceDate(l.finished_on), l.stock_added_note, l.pulled_by]))
     .filter(l => tab !== 'done' || !doneDate || String(l.finished_on || '').slice(0, 10) === doneDate);
   const by = {
     risk: (a, b) => (num(b.risk_per_day) || 0) - (num(a.risk_per_day) || 0),
@@ -1019,8 +1019,7 @@ function renderMakebar() {
   const md = lowMode(), nSug = lowReady ? lowVisible().length : 0;
   const isoEnd = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(lowEnd());
   const desc = md === 'wind' ? `Wind-down to ${lowEnd().toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}` : md === 'q4' ? 'Q4 build-up: 3 weeks warning' : '2 weeks warning, 3-month batches';
-  const dbg = (() => { try { if (document.getElementById('q').value.trim() !== '#breakdown' || !lowReady) return ''; const c = {}; lowVisible().forEach(n => { const k = deptOf(n) + (n.avail <= 0 ? ' OUT' : n.lead ? ' REORDER' : ' LOW'); c[k] = (c[k] || 0) + 1; }); return '<div style="font-size:11px;width:100%">' + Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k, v]) => esc(k) + ': ' + v).join(' · ') + '</div>'; } catch { return ''; } })();
-  bar.innerHTML = dbg + `<div><b>${lowReady ? nSug + ' suggested' : 'Checking stock levels…'}</b> <span class="on">· ${desc}. Suggested lines aren't saved until you add or send them.</span></div>
+  bar.innerHTML = `<div><b>${lowReady ? nSug + ' suggested' : 'Checking stock levels…'}</b> <span class="on">· ${desc}. Suggested lines aren't saved until you add or send them.</span></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <select id="showf" aria-label="Show"><option value="">Show: All</option><option value="sug" ${makeShow === 'sug' ? 'selected' : ''}>Show: Suggested only</option><option value="added" ${makeShow === 'added' ? 'selected' : ''}>Show: Added only</option></select>
       <select id="nmode" aria-label="Mode">${[['bau', 'Mode: Business as usual'], ['q4', 'Mode: Q4 build-up'], ['wind', 'Mode: Wind-down']].map(([v, t]) => `<option value="${v}" ${md === v ? 'selected' : ''}>${t}${v === autoMode() ? ' (auto)' : ''}</option>`).join('')}</select>
