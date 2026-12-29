@@ -107,6 +107,16 @@
   .zoom { cursor:zoom-in; }
   #lightbox { position:fixed; inset:0; background:rgba(20,20,20,.72); display:flex; align-items:center; justify-content:center; z-index:50; cursor:zoom-out; padding:24px; }
   #lightbox img { max-width:min(90vw, 760px); max-height:85vh; background:#fff; box-shadow:0 10px 40px rgba(0,0,0,.3); }
+  .chip.sug { background:#fff; border:1px dashed #BF4357; color:#BF4357; }
+  .chip.days { background:#fff; border:1px solid #ccc; color:#444; font-weight:600; }
+  .chip.days.hot { border-color:#BF4357; color:#BF4357; }
+  .chip.up { background:#FFF4D6; color:#7a5a00; }
+  .row.sug { background:#FFFBFB; }
+  .row.sug .make input { width:64px; height:36px; border:1px solid var(--ink); text-align:center; font:inherit; font-weight:700; }
+  #makebar { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; justify-content:space-between; padding:10px 12px; margin:0 0 8px; background:#FBF4F5; font-size:13px; }
+  #makebar select, #makebar input[type=date] { height:34px; border:1px solid #ddd; background:#fff; font:inherit; font-size:13px; padding:0 8px; }
+  #makebar .on { color:var(--muted); }
+  .newtoggle { border:0; background:none; padding:0; font:inherit; font-size:12px; font-weight:700; color:#7a2333; text-decoration:underline; cursor:pointer; margin-left:8px; }
   .chip.order { background:#eef2f7; color:#2f4a6b; }
   .stagebar { height:6px; margin-top:18px; background:var(--stage, #E8726E); }
   body[data-stage="low"] { --stage:#BF4357; }
@@ -185,7 +195,7 @@
   <div class="greet" id="greet"></div>
   <div class="top">
     <div><h1 id="title">Make list</h1></div>
-    <div class="preview">Test version: moves save to the same make list as the Manufacturing Planner</div>
+    <div class="preview">Test version: moves save to the same make list as the Manufacturing Planner <button type="button" class="newtoggle" id="newtoggle"></button></div>
   </div>
   <div id="prodtop"><nav id="tabs" role="tablist" aria-label="Stages"></nav>
   <div class="tools">
@@ -193,7 +203,10 @@
     <input type="date" id="doneDate" aria-label="Made on date" hidden />
     <select id="view" aria-label="Layout"><option value="all">Full list</option><option value="cat">By category</option></select>
     <select id="cat" aria-label="Category"><option value="">All categories</option></select>
+    <select id="dept" aria-label="Department" hidden><option value="">All departments</option></select>
+    <select id="prif" aria-label="Priority" hidden><option value="">All priorities</option><option>Urgent</option><option>High</option><option>Medium</option><option>Low</option></select>
     <select id="sort" aria-label="Sort">
+      <option value="days">Sort: Fewest days left</option>
       <option value="risk">Sort: Most $ at risk</option>
       <option value="h24">Sort: Most sold 24 hours</option>
       <option value="h48">Sort: Most sold 48 hours</option>
@@ -212,6 +225,7 @@
   <div id="bulk" class="bulk" hidden></div>
   <div class="head"><input type="checkbox" id="tickall" aria-label="Tick all" class="tick" /><span>Product</span><span class="r">Available</span><span class="r" id="soldhead">Sold 7d</span><span class="r">At risk / day</span><span class="c">Make</span><span></span></div>
   <div id="lowpanel" hidden></div>
+  <div id="makebar" hidden></div>
   <div id="list"><div class="status">Loading the make list…</div></div>
   <div id="addpanel" hidden><div class="group" id="addhead"></div><div id="addresults"></div></div>
   </div>
@@ -224,6 +238,9 @@ const TABS = [
   ['low','Low stock'], ['make','Make list'], ['prep','Prep table'], ['prod','Production'], ['done','Recently made']
 ];
 const PRI = { Urgent:0, High:1, Medium:2, Low:3 };
+// New Make list (Low stock built in). Per device until Mel switches everyone over.
+const NEW = (() => { try { return localStorage.getItem('ssNewMake') === '1'; } catch { return false; } })();
+if (NEW) TABS.splice(TABS.findIndex(t => t[0] === 'low'), 1);
 let lines = [], tab = 'make', openId = null;
 
 async function gql(query, variables) {
@@ -358,7 +375,7 @@ function addedDay(l) {
 }
 function render() {
   const ae = document.activeElement;
-  if (ae && ae.closest && ae.closest('.edit') && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) { render.pending = true; return; }
+  if (ae && ae.closest && (ae.closest('.edit') || ae.matches('[data-sugqty],[data-sugnote]')) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) { render.pending = true; return; }
   render.pending = false;
   const q = document.getElementById('q').value.trim().toLowerCase();
   const cat = document.getElementById('cat').value;
@@ -374,18 +391,25 @@ function render() {
   document.getElementById('q').placeholder = isDone ? 'Search by product or date, e.g. 5 Dec' : (tab === 'prod' ? 'Search this list' : 'Search, or find any product to add');
   document.getElementById('tabs').innerHTML = TABS.map(([k, label]) => k === 'done'
     ? `<button class="minor" role="tab" aria-selected="${k === tab}" data-tab="${k}">${label}<span class="n">${lines.filter(l => inTab(l, k)).length}</span></button>`
-    : `<button role="tab" aria-selected="${k === tab}" data-tab="${k}"><img class="heart" src="https://cdn.shopify.com/s/files/1/1036/0101/files/SS-Favicon-Striped-Heart-2026.png?v=1795657432" alt="">${label}<span class="n">${k === 'low' ? (lowReady ? lowVisible().length : '…') : lines.filter(l => inTab(l, k)).length}</span></button>`).join('');
+    : `<button role="tab" aria-selected="${k === tab}" data-tab="${k}"><img class="heart" src="https://cdn.shopify.com/s/files/1/1036/0101/files/SS-Favicon-Striped-Heart-2026.png?v=1795657432" alt="">${label}<span class="n">${k === 'low' ? (lowReady ? lowVisible().length : '…') : lines.filter(l => inTab(l, k)).length + (NEW && k === 'make' && lowReady ? lowVisible().length : 0)}</span></button>`).join('');
   document.getElementById('title').textContent = TABS.find(t => t[0] === tab)[1];
   document.body.dataset.stage = tab;
   const isLow = tab === 'low';
   ['sort', 'view', 'cat', 'printbtn'].forEach(id => { const x = document.getElementById(id); if (x) x.hidden = isLow || (isDone && id !== 'cat' && id !== 'printbtn'); });
+  if (NEW && document.activeElement?.id !== 'dept') fillDepts();
+  if (NEW) { document.getElementById('cat').hidden = true; document.getElementById('dept').hidden = isLow; document.getElementById('prif').hidden = isLow || isDone; }
+  renderMakebar();
   document.getElementById('list').hidden = isLow;
   document.querySelector('#prodarea .head').hidden = isLow || isDone;
   document.getElementById('lowpanel').hidden = !isLow;
   if (isLow) { renderLow(); return; }
   document.getElementById('soldhead').textContent = sort.startsWith('h') ? 'Sold ' + sort.slice(1) + 'h' : 'Sold 7d';
-  let rows = lines.filter(l => inTab(l, tab))
-    .filter(l => !cat || l.product_type === cat)
+  const dept = NEW ? document.getElementById('dept').value : '', prif = NEW ? document.getElementById('prif').value : '';
+  const showSug = NEW && tab === 'make' ? makeShow : 'added';
+  let rows = (showSug === 'sug' ? [] : lines.filter(l => inTab(l, tab))).concat(NEW && tab === 'make' && showSug !== 'added' ? sugLines() : [])
+    .filter(l => !cat || NEW || l.product_type === cat)
+    .filter(l => !dept || lineDept(l) === dept)
+    .filter(l => !prif || (priOf(l) || 'Low') === prif)
     .filter(l => tab !== 'prod' || document.getElementById('age').value !== 'old' || TODAY - addedDay(l) > 7)
     .filter(l => matches(q, [l.product_title, l.variant_title, l.sku, l.product_type, l.finished_on, niceDate(l.finished_on), l.stock_added_note, l.pulled_by]))
     .filter(l => tab !== 'done' || !doneDate || String(l.finished_on || '').slice(0, 10) === doneDate);
@@ -399,6 +423,7 @@ function render() {
     pri: (a, b) => (num(b.risk_per_day) || 0) - (num(a.risk_per_day) || 0),
     oldest: (a, b) => addedDay(a) - addedDay(b),
     name: (a, b) => String(a.product_title).localeCompare(String(b.product_title)),
+    days: (a, b) => daysLeft(a) - daysLeft(b) || (num(b.risk_per_day) || 0) - (num(a.risk_per_day) || 0),
   }[sort];
   if (tab === 'done') rows.sort((a, b) => String(b.finished_on).localeCompare(String(a.finished_on)));
   else rows.sort((a, b) => (sort === 'pri' ? (PRI[priOf(a)] ?? 4) - (PRI[priOf(b)] ?? 4) : 0) || by(a, b));
@@ -416,15 +441,16 @@ function render() {
     return;
   }
   const groups = {};
-  rows.forEach(l => (groups[l.product_type || 'Other'] ||= []).push(l));
+  rows.forEach(l => (groups[NEW ? lineDept(l) : (l.product_type || 'Other')] ||= []).push(l));
   const order = Object.keys(groups).sort((a, b) => {
     if (sort.startsWith('h')) { const h = Number(sort.slice(1)); const best = g => Math.max(...groups[g].map(l => soldIn(l, h))); return best(b) - best(a) || a.localeCompare(b); }
     return rows.indexOf(groups[a][0]) - rows.indexOf(groups[b][0]);
   });
   const el = document.getElementById('list');
   if (!rows.length) { el.innerHTML = '<div class="empty">' + (document.getElementById('q').value.trim() ? 'Not on this list.' : 'Nothing here right now.') + '</div>'; return; }
-  if (document.getElementById('view').value === 'all') { el.innerHTML = rows.map(rowHtml).join(''); return; }
-  el.innerHTML = order.map(g => `<div class="group">${esc(g)} · ${groups[g].length}</div>` + groups[g].map(rowHtml).join('')).join('');
+  const rh = l => l.sug ? sugRowHtml(l) : rowHtml(l);
+  if (document.getElementById('view').value === 'all') { el.innerHTML = rows.map(rh).join(''); return; }
+  el.innerHTML = order.map(g => `<div class="group">${esc(g)} · ${groups[g].length}</div>` + groups[g].map(rh).join('')).join('');
 }
 
 const SEND = [['parts', 'Out of parts: send to Orders'], ['stock', 'Out of stock: send to Orders']];
@@ -532,6 +558,16 @@ function soldShown(l) {
 }
 // Marked urgent by the team beats the planner's priority (same rule as the planner)
 function priOf(l) { return l.urgent_manual === 'true' ? 'Urgent' : (l.priority || ''); }
+// How many days the current stock lasts at today's pace (sold out = 0)
+function daysLeft(l) {
+  if (l.sug) return l.n.avail <= 0 ? 0 : l.n.days;
+  const av = live[l.variant]?.available ?? num(l.available);
+  if (av === null || av === undefined) return 9999;
+  if (av <= 0) return 0;
+  const rate = Math.max(soldIn(l, 168) / 7, (sales56[l.variant] ?? num(l.sold_window) ?? 0) / 56);
+  return rate > 0 ? av / rate : 9999;
+}
+function lineDept(l) { return deptOf({ product: { title: l.product_title || '', productType: l.product_type || '' } }); }
 const FLAG_REASONS = ['Low stock – please order', 'Made what we can – parts low', 'None left', 'Running out of packaging or cards', "Something's not right – check this", "Reshoot – hold, don't add to stock yet", 'Reshoot – OK to make and restock'];
 function editHtml(l) {
   const id = esc(l.id);
@@ -665,6 +701,10 @@ async function addClick(e) {
   const n = (fromLow ? lowFound : addFound).find(x => x.id === b.dataset.add); if (!n) return;
   const qty = Math.max(1, parseInt(b.closest('.addrow').querySelector('[data-addqty]').value, 10) || 15);
   const toPrep = !fromLow && addTarget() === 'prep';
+  b.disabled = true;
+  if (!(await addVariant(n, qty, toPrep, fromLow))) b.disabled = false;
+}
+async function addVariant(n, qty, toPrep, fromLow) {
   const by = `${shortDay()} – ${whoName()}`;
   const sold7 = soldIn({ variant: n.id }, 168);
   const fields = [
@@ -677,7 +717,7 @@ async function addClick(e) {
     ['notes', joinNote(fromLow ? `Running low: ${n.why} · added by ${whoName()} ${shortDay()}` : `Added by ${whoName()} ${shortDay()}`, fromLow ? (lowNotes[n.id] || '') : '')],
     ...(fromLow ? [['sold_window', String(n.sold56)]] : []),
   ].map(([key, value]) => ({ key, value }));
-  busy = true; b.disabled = true; showMsg('Adding…');
+  busy = true; showMsg('Adding…'); let ok = false;
   try {
     const d = await gql(`mutation($h:MetaobjectHandleInput!,$m:MetaobjectUpsertInput!){ metaobjectUpsert(handle:$h, metaobject:$m){ metaobject{ id } userErrors{ field message } } }`,
       { h: { type: 'sidekick_manufacturing_sheet_item', handle: 'variant-' + n.id.split('/').pop() }, m: { fields } });
@@ -687,9 +727,9 @@ async function addClick(e) {
     live[n.id] = { available: n.inventoryQuantity, active: true, img: n.media?.nodes?.[0]?.preview?.image?.url || n.product.featuredMedia?.preview?.image?.url || '', big: '' };
     if (fromLow) setLowNote(n.id, '');
     showMsg(`Added to the ${toPrep ? 'Prep table' : 'Make list'}: ${shortTitle(n.product.title)}${n.title && n.title !== 'Default Title' ? ' – ' + n.title : ''} (make ${qty}).`);
-    renderAdd(); renderLow();
-  } catch (err) { showMsg("Couldn't add it: " + err.message, true); b.disabled = false; }
-  busy = false; render();
+    renderAdd(); renderLow(); ok = true;
+  } catch (err) { showMsg("Couldn't add it: " + err.message, true); }
+  busy = false; render(); return ok;
 }
 document.getElementById('addresults').addEventListener('click', addClick);
 
@@ -893,6 +933,108 @@ document.getElementById('lowpanel').addEventListener('click', e => {
   addClick(e);
 });
 
+// ---- New Make list: low stock lands here as Suggested lines ----
+let makeShow = '';
+function sugLines() {
+  if (!lowReady) return [];
+  return lowVisible().map(n => {
+    const d = n.avail <= 0 ? 0 : n.days;
+    return { sug: true, n, id: 'sug-' + n.id.split('/').pop(), variant: n.id, product_title: n.product.title, variant_title: n.title, sku: n.sku,
+      product_type: n.product.productType, make_quantity: String(makeFor(n)), available: String(n.avail), sold_7d: String(n.sold7), sold_window: String(n.sold56),
+      stage: 'make', priority: d <= 3 ? 'Urgent' : d <= 7 ? 'High' : 'Medium', added_on: todayIso() };
+  });
+}
+function daysChip(l) {
+  const d = daysLeft(l);
+  if (d <= 0 || d >= 9999) return '';
+  const r = Math.max(1, Math.round(d));
+  return `<span class="chip days ${r <= 7 ? 'hot' : ''}">about ${r} day${r === 1 ? '' : 's'} left</span>`;
+}
+function newChips(l, avNow) {
+  const out = [];
+  if (l.stage === 'make' || l.stage === 'prep') out.push(daysChip(l));
+  if (l.stage === 'make') {
+    const was = num(l.available), mq = num(l.make_quantity) || 0;
+    if (avNow !== null && avNow !== undefined && was !== null && avNow - was >= Math.max(5, mq * 0.5))
+      out.push(`<span class="chip up" title="Stock went up in Shopify since this was added. If it's been made, use Move: Made & put away. If stock was added but it still needs making, use Move: Stock added: to Production.">Stock up ${avNow - was} since added: move it on</span>`);
+    const n = lowFound.find(x => x.id === l.variant);
+    if (n) { const sug = makeFor(n); if (Math.abs(sug - mq) >= Math.max(10, mq * 0.5)) out.push(`<span class="chip" title="${esc(makeWhy(n))}">Suggested make: ${sug}</span>`); }
+  }
+  return out.join(' ');
+}
+function sugRowHtml(l) {
+  const n = l.n, open = openId === l.id, pri = priOf(l);
+  const img = live[n.id]?.img || n.media?.nodes?.[0]?.preview?.image?.url || n.product.featuredMedia?.preview?.image?.url || '';
+  const vt = n.title && n.title !== 'Default Title' ? n.title : '';
+  const opts = n.lead
+    ? [['stock', 'Send to Orders'], ['parts', 'Out of parts: send to Orders'], ['make', 'Add to Make list'], ['discontinued', 'Discontinue'], ['skip', 'Skip for a week']]
+    : [['make', 'Add to Make list'], ['prep', 'Add to Prep table'], ['parts', 'Out of parts: send to Orders'], ['stock', 'Out of stock: send to Orders'], ['discontinued', 'Discontinue'], ['skip', 'Skip for a week']];
+  let html = `<div class="row sug ${pri.toLowerCase()} ${open ? 'open' : ''}" data-id="${esc(l.id)}" tabindex="0" role="button" aria-expanded="${open}">
+    <span></span>
+    <div class="prod">${img ? `<img class="thumb" src="${esc(img)}" alt="">` : '<div class="thumb" aria-hidden="true"></div>'}<div style="min-width:0"><div class="name">${esc(shortTitle(n.product.title))}</div>
+      <div class="meta"><span class="chip pri ${pri.toLowerCase()}">${pri} priority</span> <span class="chip sug">Suggested</span> ${n.avail <= 0 ? '<span class="chip soldout">Sold out</span>' : daysChip(l)} ${n.sold56 >= 56 ? '<span class="chip best">Best seller</span>' : ''}</div>
+      <div class="sku">${esc([vt, n.sku].filter(Boolean).join(' · '))}</div><div class="autonote">${esc(makeWhy(n))}</div></div></div>
+    <div class="r"><span class="avail ${n.avail <= 0 ? 'zero' : ''}">${n.avail}</span></div>
+    <div class="r num hide-sm">${n.sold7}</div>
+    <div class="r num hide-sm" style="color:var(--muted)">–</div>
+    <div class="c make"><input type="number" min="1" inputmode="numeric" value="${makeFor(n)}" data-sugqty="${esc(n.id)}" aria-label="${n.lead ? 'Order' : 'Make'} amount"></div>
+    <div><select class="move" data-sugmove="${esc(n.id)}" aria-label="Add ${esc(shortTitle(n.product.title))}"><option value="">${n.lead ? 'Order…' : 'Add…'}</option>${opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></div>
+  </div>`;
+  if (open) html += `<div class="detail">
+      <div><div class="k">Sold last 56 days</div><div class="v">${n.sold56}</div><div class="s">about ${(n.sold56 / 56).toFixed(1)} a day</div></div>
+      <div><div class="k">Sold last 7 days</div><div class="v">${n.sold7}</div><div class="s">about ${(n.sold7 / 7).toFixed(1)} a day</div></div>
+      <div style="grid-column:1/-1"><div class="k">Note (goes with it when added or sent)</div><input type="text" class="lownote" data-sugnote="${esc(n.id)}" value="${esc(lowNotes[n.id] || '')}" placeholder="+ Add note"></div>
+    </div>`;
+  return html;
+}
+async function actOnSuggestion(n, pick, qty) {
+  if (pick === 'skip') { skipFor(n.id); showMsg('Skipped for a week.'); render(); return; }
+  if (!whoName()) { showMsg("Pick your name next to \"Who's working?\" first, so it's signed.", true); return; }
+  if (busy) return;
+  if (pick === 'make' || pick === 'prep') { await addVariant(n, qty, pick === 'prep', true); return; }
+  busy = true; showMsg('Saving…');
+  try {
+    await sendToList({ variant: n.id, product_id: n.product.id, product_title: n.product.title, variant_title: n.title, sku: n.sku,
+      product_type: n.product.productType, make_quantity: qty, available: n.avail, notes: joinNote(`From Low stock (${n.why})`, lowNotes[n.id] || '') }, pick);
+    setLowNote(n.id, '');
+    showMsg(`${pick === 'discontinued' ? 'Discontinued' : 'Sent to Orders'}: ${shortTitle(n.product.title)}${n.title && n.title !== 'Default Title' ? ' – ' + n.title : ''}.`);
+  } catch (err) { showMsg("Couldn't save: " + err.message, true); }
+  busy = false; render();
+}
+function renderMakebar() {
+  const bar = document.getElementById('makebar');
+  const on = NEW && tab === 'make';
+  bar.hidden = !on; if (!on) return;
+  const ae = document.activeElement; if (ae && bar.contains(ae)) return;
+  const md = lowMode(), nSug = lowReady ? lowVisible().length : 0;
+  const isoEnd = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(lowEnd());
+  const desc = md === 'wind' ? `Wind-down to ${lowEnd().toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}` : md === 'q4' ? 'Q4 build-up: 3 weeks warning' : '2 weeks warning, 3-month batches';
+  bar.innerHTML = `<div><b>${lowReady ? nSug + ' suggested' : 'Checking stock levels…'}</b> <span class="on">· ${desc}. Suggested lines aren't saved until you add or send them.</span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <select id="showf" aria-label="Show"><option value="">Show: All</option><option value="sug" ${makeShow === 'sug' ? 'selected' : ''}>Show: Suggested only</option><option value="added" ${makeShow === 'added' ? 'selected' : ''}>Show: Added only</option></select>
+      <select id="nmode" aria-label="Mode">${[['bau', 'Mode: Business as usual'], ['q4', 'Mode: Q4 build-up'], ['wind', 'Mode: Wind-down']].map(([v, t]) => `<option value="${v}" ${md === v ? 'selected' : ''}>${t}${v === autoMode() ? ' (auto)' : ''}</option>`).join('')}</select>
+      ${md === 'wind' ? `<label class="on">until <input type="date" id="nend" value="${isoEnd}"></label>` : ''}
+    </div>`;
+}
+function fillDepts() {
+  const sel = document.getElementById('dept'), cur = sel.value;
+  const ds = new Set(lines.map(lineDept)); lowFound.forEach(n => ds.add(deptOf(n)));
+  sel.innerHTML = '<option value="">All departments</option>' + [...ds].sort().map(d => `<option ${d === cur ? 'selected' : ''}>${esc(d)}</option>`).join('');
+}
+document.getElementById('makebar').addEventListener('change', e => {
+  const t = e.target;
+  if (t.id === 'showf') { makeShow = t.value; t.blur(); render(); }
+  if (t.id === 'nmode') { try { localStorage.setItem('ssLowMode', t.value === autoMode() ? '' : t.value); } catch {} t.blur(); render(); }
+  if (t.id === 'nend') { try { localStorage.setItem('ssLowEnd', t.value); } catch {} t.blur(); render(); }
+});
+['dept', 'prif'].forEach(id => document.getElementById(id).addEventListener('input', render));
+(() => {
+  const b = document.getElementById('newtoggle');
+  b.textContent = NEW ? 'Back to the old Make list' : 'Try the new Make list (low stock built in)';
+  b.addEventListener('click', () => { try { localStorage.setItem('ssNewMake', NEW ? '' : '1'); } catch {} location.reload(); });
+  if (NEW) { if (tab === 'low') tab = 'make'; document.getElementById('sort').value = 'days'; }
+})();
+
 // Which list a product is on (Orders or set aside), in plain words
 function listChip(st) {
   if (!st || !st.status) return '';
@@ -916,6 +1058,7 @@ function rowHtml(l) {
     (l.stock_added === 'true' && l.stock_added_note && l.stock_added_note !== '-') ? `<span class="chip added">${esc(l.stock_added_note)}</span>` : '',
     listChip(status[l.variant]),
     l.pulled_by && l.pulled_by !== '-' && l.stage !== 'make' ? `<span class="chip">Pulled ${esc(l.pulled_by)}</span>` : '',
+    NEW ? newChips(l, avNow) : '',
   ].join(' ');
   const img = live[l.variant]?.img ? `<img class="thumb zoom" data-big="${esc(live[l.variant].big || live[l.variant].img)}" src="${esc(live[l.variant].img)}" alt="Show larger photo of ${esc(shortTitle(l.product_title))}" tabindex="0">` : `<div class="thumb" aria-hidden="true"></div>`;
   const addedTxt = l.stock_added === 'true' && l.stock_added_note && l.stock_added_note !== '-' ? String(l.stock_added_note).split(' – ')[0] : '';
@@ -946,16 +1089,22 @@ function rowHtml(l) {
   return html;
 }
 
-document.getElementById('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; openId = null; ticked = {}; showMsg(''); document.getElementById('sort').value = (tab === 'prod' || tab === 'prep') ? 'h24' : 'risk';  render(); } });
+document.getElementById('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; openId = null; ticked = {}; showMsg(''); document.getElementById('sort').value = (tab === 'prod' || tab === 'prep') ? 'h24' : (NEW ? 'days' : 'risk');  render(); } });
 function openZoom(el) { const lb = document.getElementById('lightbox'); lb.querySelector('img').src = el.dataset.big; lb.querySelector('img').alt = el.alt.replace('Show larger photo of ', ''); lb.hidden = false; }
 document.getElementById('lightbox').addEventListener('click', () => document.getElementById('lightbox').hidden = true);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.getElementById('lightbox').hidden = true; });
 document.getElementById('list').addEventListener('click', e => { const sb = e.target.closest('[data-stock]'); if (sb) { e.stopPropagation(); const l = (window._rows || []).find(x => x.id === sb.dataset.stock) || lines.find(x => x.id === sb.dataset.stock); if (l) applyMove([l], sb.classList.contains('on') ? 'prepnotadded' : 'prepadded'); return; } const nl = e.target.closest('[data-note]'); if (nl) { e.stopPropagation(); openId = nl.dataset.note; render(); setTimeout(() => { const t = document.querySelector(`[data-edit="${CSS.escape(nl.dataset.note)}"] [data-f="notes"]`); if (t) { t.focus(); t.scrollIntoView({ block: 'center' }); } }, 50); return; } const z = e.target.closest('.zoom'); if (z) { e.stopPropagation(); openZoom(z); return; } const sv = e.target.closest('[data-save]'); if (sv) { saveEdit(sv.dataset.save); return; } const cl = e.target.closest('[data-close]'); if (cl) { openId = null; render(); return; } if (e.target.closest('select, input, textarea, .edit')) return; const r = e.target.closest('.row'); if (r) { openId = openId === r.dataset.id ? null : r.dataset.id; render(); } });
 document.getElementById('list').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input[data-f]')) { const ed = e.target.closest('[data-edit]'); if (ed) { e.preventDefault(); saveEdit(ed.dataset.edit); return; } } if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('row')) { e.preventDefault(); e.target.click(); } });
+document.getElementById('list').addEventListener('input', e => { const t = e.target.closest('[data-sugnote]'); if (t) setLowNote(t.dataset.sugnote, t.value.trim()); });
 document.getElementById('list').addEventListener('focusout', () => setTimeout(() => { if (render.pending) render(); }, 200));
 document.getElementById('list').addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.tick) { ticked[t.dataset.tick] = t.checked; renderBulk(window._rows || []); return; }
+  if (t.dataset.sugmove && t.value) {
+    const n = lowFound.find(x => x.id === t.dataset.sugmove); const pick = t.value; t.value = '';
+    const qi = t.closest('.row').querySelector('[data-sugqty]'); const qty = Math.max(1, parseInt(qi && qi.value, 10) || makeFor(n));
+    if (n) actOnSuggestion(n, pick, qty); return;
+  }
   if (t.dataset.move && t.value) { const l = lines.find(x => x.id === t.dataset.move); const pick = t.value; t.value = ''; applyMove([l], pick); }
 });
 document.getElementById('bulk').addEventListener('change', e => {
