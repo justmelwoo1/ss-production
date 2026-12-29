@@ -806,7 +806,6 @@ async function loadLow() {
     }).filter(Boolean);
   } catch (e) { console.warn('running low', e); }
   lowReady = true; render();
-  try { const c = {}; lowVisible().forEach(n => { const k = deptOf(n) + (n.avail <= 0 ? ' [sold out]' : ''); c[k] = (c[k] || 0) + 1; }); console.log('SSLOW ' + JSON.stringify({ mode: lowMode(), total: lowVisible().length, c, sample: lowVisible().slice(0, 200).map(n => [deptOf(n), n.product.title.slice(0, 40), n.title, n.avail, n.sold7, n.sold56, Math.round(n.days), n.lead || 0]) })); } catch (e) {}
 }
 // Modes (agreed with Mel 16 Dec):
 //  BAU       = 2 weeks warning, make about 3 months at the steady 6-month rate
@@ -1019,7 +1018,8 @@ function renderMakebar() {
   const md = lowMode(), nSug = lowReady ? lowVisible().length : 0;
   const isoEnd = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(lowEnd());
   const desc = md === 'wind' ? `Wind-down to ${lowEnd().toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}` : md === 'q4' ? 'Q4 build-up: 3 weeks warning' : '2 weeks warning, 3-month batches';
-  bar.innerHTML = `<div><b>${lowReady ? nSug + ' suggested' : 'Checking stock levels…'}</b> <span class="on">· ${desc}. Suggested lines aren't saved until you add or send them.</span></div>
+  const dbg = (() => { try { if (localStorage.getItem('ssDebug') !== '1' || !lowReady) return ''; const c = {}; lowVisible().forEach(n => { const k = deptOf(n) + (n.avail <= 0 ? ' OUT' : n.lead ? ' REORDER' : ' LOW'); c[k] = (c[k] || 0) + 1; }); return '<div style="font-size:11px;width:100%">' + Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k, v]) => esc(k) + ': ' + v).join(' · ') + '</div>'; } catch { return ''; } })();
+  bar.innerHTML = dbg + `<div><b>${lowReady ? nSug + ' suggested' : 'Checking stock levels…'}</b> <span class="on">· ${desc}. Suggested lines aren't saved until you add or send them.</span></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <select id="showf" aria-label="Show"><option value="">Show: All</option><option value="sug" ${makeShow === 'sug' ? 'selected' : ''}>Show: Suggested only</option><option value="added" ${makeShow === 'added' ? 'selected' : ''}>Show: Added only</option></select>
       <select id="nmode" aria-label="Mode">${[['bau', 'Mode: Business as usual'], ['q4', 'Mode: Q4 build-up'], ['wind', 'Mode: Wind-down']].map(([v, t]) => `<option value="${v}" ${md === v ? 'selected' : ''}>${t}${v === autoMode() ? ' (auto)' : ''}</option>`).join('')}</select>
