@@ -791,7 +791,7 @@ async function loadLow() {
       const days = rate > 0 ? avail / rate : Infinity;
       // Bought in, not made: reorder lead time (Mel 21 Dec: pouches about 8 weeks, word charms about 12)
       // Bought in ready to sell (no making): pouches, gift bags, word charms, lanyards
-      const lead = /word charm/i.test(title) ? 84 : (/velour/i.test(title) && /pouch|gift bag/i.test(title)) || (/lanyard/i.test(p.productType || '') && !/bundle/i.test(title + ' ' + (p.productType || ''))) ? 56 : 0;
+      const lead = deptOf(n) === 'Word charms' ? 84 : (/velour/i.test(title) && /pouch|gift bag/i.test(title)) || (/lanyard/i.test(p.productType || '') && !/bundle/i.test(title + ' ' + (p.productType || ''))) ? 56 : 0;
       if (!(avail <= 0 || days <= Math.max(LOW_FLAG_DAYS, lead + 14))) return null;
       const isBracelet = /bracelet/i.test(p.productType || '') || /bracelet/i.test(title);
       const min = isBracelet ? 4 : 15;
@@ -806,7 +806,7 @@ async function loadLow() {
       });
     }).filter(Boolean);
   } catch (e) { console.warn('running low', e); }
-  lowReady = true; render();
+  lowReady = true; render(); restoreFilters();
 }
 // Modes (agreed with Mel 16 Dec):
 //  BAU       = 2 weeks warning, make about 3 months at the steady 6-month rate
@@ -1027,6 +1027,24 @@ function renderMakebar() {
       ${md === 'wind' ? `<label class="on">until <input type="date" id="nend" value="${isoEnd}"></label>` : ''}
     </div>`;
 }
+// Each person's filters are remembered (by "Who's working?"), so they open the list the way they left it
+function filterKey() { return 'ssFilters:' + (whoName() || 'anyone'); }
+function saveFilters() {
+  if (!NEW) return;
+  try { localStorage.setItem(filterKey(), JSON.stringify({ dept: document.getElementById('dept').value, prif: document.getElementById('prif').value,
+    sort: document.getElementById('sort').value, view: document.getElementById('view').value, show: makeShow })); } catch {}
+}
+function restoreFilters() {
+  if (!NEW) return;
+  let f = null; try { f = JSON.parse(localStorage.getItem(filterKey()) || 'null'); } catch {}
+  if (!f) return;
+  fillDepts();
+  const set = (id, v) => { const el = document.getElementById(id); if (v !== undefined && [...el.options].some(o => o.value === v)) el.value = v; };
+  set('dept', f.dept); set('prif', f.prif); set('view', f.view); if (tab === 'make') set('sort', f.sort);
+  makeShow = f.show || '';
+  render();
+}
+['dept', 'prif', 'sort', 'view'].forEach(id => document.getElementById(id).addEventListener('change', saveFilters));
 function fillDepts() {
   const sel = document.getElementById('dept'), cur = sel.value;
   const ds = new Set(lines.map(lineDept)); lowFound.forEach(n => ds.add(deptOf(n)));
@@ -1034,7 +1052,7 @@ function fillDepts() {
 }
 document.getElementById('makebar').addEventListener('change', e => {
   const t = e.target;
-  if (t.id === 'showf') { makeShow = t.value; t.blur(); render(); }
+  if (t.id === 'showf') { makeShow = t.value; t.blur(); saveFilters(); render(); }
   if (t.id === 'nmode') { try { localStorage.setItem('ssLowMode', t.value === autoMode() ? '' : t.value); } catch {} t.blur(); render(); }
   if (t.id === 'nend') { try { localStorage.setItem('ssLowEnd', t.value); } catch {} t.blur(); render(); }
 });
@@ -1149,7 +1167,7 @@ function greet() {
      <label class="who">Who's working? <select id="who"><option value="">Pick your name</option>${TEAM.map(t => `<option ${t === who ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
   document.getElementById('who').addEventListener('change', e => {
     try { localStorage.setItem('ssWho', e.target.value); } catch (err) {}
-    greet();
+    greet(); restoreFilters();
   });
 }
 loadSettings();
