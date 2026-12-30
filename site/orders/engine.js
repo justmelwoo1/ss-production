@@ -165,17 +165,16 @@ function plan(i, now, saved = {}, onOrder = 0, supplierLead = 0) {
 // ---- Seasons ---------------------------------------------------------------
 function easter(y) { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31), da = (h + l - 7 * m + 114) % 31 + 1; return Date.UTC(y, mo - 1, da); }
 function nth(y, m, dow, n) { const d = new Date(Date.UTC(y, m, 1)); return Date.UTC(y, m, 1 + ((dow - d.getUTCDay() + 7) % 7) + (n - 1) * 7); }
-// window = weeks before the day that the sales come in. onSite = weeks before the day it should be up on the site.
+// window = weeks before the day that the sales come in.
 const SEASONS = [
-  { id: 'valentines', name: "Valentine's Day", date: y => Date.UTC(y, 1, 14), window: 4, onSite: 5 },
-  { id: 'easter', name: 'Easter', date: easter, window: 7, onSite: 7 },
-  { id: 'mothers', name: "Mother's Day", date: y => nth(y, 4, 0, 2), window: 5, onSite: 6 },
-  { id: 'blackfriday', name: 'Black Friday', date: y => nth(y, 10, 4, 4) + DAY, window: 3, onSite: 4 },
-  { id: 'christmas', name: 'Christmas', date: y => Date.UTC(y, 11, 25), window: 10, onSite: 12 },
+  { id: 'valentines', name: "Valentine's Day", date: y => Date.UTC(y, 1, 14), window: 4 },
+  { id: 'easter', name: 'Easter', date: easter, window: 7 },
+  { id: 'mothers', name: "Mother's Day", date: y => nth(y, 4, 0, 2), window: 5 },
+  { id: 'blackfriday', name: 'Black Friday', date: y => nth(y, 10, 4, 4) + DAY, window: 3 },
+  { id: 'christmas', name: 'Christmas', date: y => Date.UTC(y, 11, 25), window: 10 },
 ];
-const ORDER_WEEKS = 10; // delivery, cards, making and photos
 function nextSeasons(now) {
-  return SEASONS.map(s => { const y = new Date(now).getUTCFullYear(); let d = s.date(y), yr = y; if (d < now) d = s.date(yr = y + 1); return { ...s, year: yr, day: d, last: s.date(yr - 1), onSiteBy: d - s.onSite * 7 * DAY, orderBy: d - (s.onSite + ORDER_WEEKS) * 7 * DAY }; }).sort((a, b) => a.day - b.day);
+  return SEASONS.map(s => { const y = new Date(now).getUTCFullYear(); let d = s.date(y), yr = y; if (d < now) d = s.date(yr = y + 1); return { ...s, year: yr, day: d, last: s.date(yr - 1) }; }).sort((a, b) => a.day - b.day);
 }
 function seasonBest(s, all, onOrderOf, skip) {
   const from = s.last - s.window * 7 * DAY, to = s.last + DAY;
