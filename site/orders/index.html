@@ -53,7 +53,7 @@
     .tiles { grid-template-columns:1fr 1fr; }
     .row { grid-template-columns:26px 52px repeat(3, minmax(0, 1fr)); gap:8px 10px; padding:12px 8px 12px 12px; } .row .thumb { width:52px; height:52px; } .row > .info { grid-column:3 / -1; } .row > .c { grid-column:auto; } .row > .c:nth-of-type(1) { } .row > .sp { grid-column:1 / 3; } .row > .qty { grid-column:3 / -1; display:grid; grid-template-columns:110px minmax(0, 1fr); gap:10px; align-items:center; } .more { grid-column:1 / -1; }
     .line { grid-template-columns:44px minmax(0, 1fr) 32px; } .line > .full { grid-column:1 / 3; } .line.ci { grid-template-columns:44px 1fr 1fr; } .line.ci > .nmc { grid-column:2 / -1; } .line.ci > .cnt { grid-column:1 / -1; }
-    .srow { grid-template-columns:26px 48px repeat(3, minmax(0, 1fr)); } .srow > .info { grid-column:3 / -1; } .srow > .sg { grid-column:3 / -1; }
+    .srow { grid-template-columns:26px 48px repeat(3, minmax(0, 1fr)); } .srow > .info { grid-column:3 / -1; } .srow > .info + .c { grid-column:3; } .srow > .sg { grid-column:3 / -1; }
   }
   @media (min-width:821px) { .sp { display:none; } }
 </style>

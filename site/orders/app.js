@@ -72,7 +72,7 @@ const gotOn = (o, lineId) => DB.receipt.filter(r => r.order === o.id).reduce((t,
 function comingMap() { const m = {}; for (const o of openOrders()) if (!['draft', 'quote'].includes(o.status)) for (const l of o.lines) if (l.key) m[l.key] = (m[l.key] || 0) + Math.max(0, l.qty - gotOn(o, l.id)); return m; }
 function draftMap() { const m = {}; for (const o of openOrders()) if (['draft', 'quote'].includes(o.status)) for (const l of o.lines) if (l.key) m[l.key] = o; return m; }
 const supOf = name => DB.supplier.find(s => s.name === name);
-const short = t => t.replace(/^Stainless Steel (Earring Studs|Studs)?\s*-?\s*/i, '').replace(/^HUGGIES - /, '').replace(/^ADD an? /i, '');
+const short = t => t.replace(/^Stainless Steel (Earring Studs|Studs)?\s*[-|]?\s*/i, '').replace(/^HUGGIES - /, '').replace(/^ADD an? /i, '');
 const label = i => short(i.name) + (i.variant ? ', ' + i.variant : '');
 function planOf(i, coming) { const sv = DB.item[i.key] || {}; return plan(i, NOW, sv, coming[i.key] || 0, Number(supOf(sv.supplier)?.lead_weeks) || 0); }
 function board() {

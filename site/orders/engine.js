@@ -5,7 +5,7 @@ const DAY = 86400000;
 const iso = d => new Date(d).toISOString().slice(0, 10);
 const day0 = s => Date.parse(String(s).slice(0, 10) + 'T00:00:00Z');
 const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-const tidy = s => String(s || '').replace(/\s*\((?:[\d-]+[A-Z-]*)?\)\s*$/i, '').replace(/\s+/g, ' ').trim();
+const tidy = s => String(s || '').replace(/^[\s|>:*-]+/, '').replace(/\s*\((?:[\d-]+[A-Z-]*)?\)\s*$/i, '').replace(/\s+/g, ' ').trim();
 const cap = s => s.toLowerCase().replace(/(^|[\s(+&-])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/(\d+)Mm/g, '$1mm');
 
 // lead = usual weeks from ordering to arriving. Pouches 8 and word charms 12 came from Mel, the rest are starting guesses she can change per supplier.
