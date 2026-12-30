@@ -13,7 +13,8 @@ async function gql(query, variables) {
   if (j.errors) throw new Error((j.errors[0]?.message || JSON.stringify(j.errors)).slice(0, 300));
   return j.data;
 }
-const who = () => { try { return localStorage.getItem('ssWho') || ''; } catch { return ''; } };
+// Orders keeps its own name choice, so picking one here never changes who's working on the Make list
+const who = () => ls.get('who', '');
 const isMel = () => who() === 'Mel';
 const nice = d => d ? new Date(day0(d)).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
 const say = (t, err) => { $('msg').hidden = !t; $('msg').className = 'msg' + (err ? ' err' : ''); $('msg').textContent = t || ''; if (t) $('msg').scrollIntoView({ block: 'nearest' }); };
@@ -268,7 +269,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target, d = t.dataset, v0 = String(t.value).trim();
-  if (t.id === 'who') { try { localStorage.setItem('ssWho', t.value); } catch {} S.tab = ''; say(''); draw(); }
+  if (t.id === 'who') { ls.set('who', t.value); S.tab = ''; say(''); draw(); }
   else if (t.id === 'grow') { ls.set('grow', t.value); draw(); }
   else if (d.pick) { if (t.checked) { S.pick[d.pick] = 1; if (d.sq && num(d.sq)) S.qty[d.pick] = num(d.sq); } else { delete S.pick[d.pick]; delete S.qty[d.pick]; } t.closest('.row')?.classList.toggle('on', t.checked); drawBar(); ls.set('pick', S.pick); ls.set('qty', S.qty); }
   else if (d.isup) work(() => saveItem(d.isup, { supplier: v0 }), '', true);

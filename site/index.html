@@ -85,7 +85,9 @@
   .detail .s { color:var(--muted); margin-top:2px; }
   .brandbar { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; padding-bottom:18px; border-bottom:1px solid #eee; }
   .brandbar img { height:40px; width:auto; display:block; }
-  .mainnav { display:flex; gap:6px; flex-wrap:wrap; }
+  .mainnav { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .orderslink { order:-1; font-size:13px; color:var(--muted); text-underline-offset:3px; padding:12px 14px 12px 0; }
+  @media (max-width:600px) { .orderslink { order:3; flex-basis:100%; padding:8px 0 0; } }
   .mainnav button { height:40px; padding:0 18px; border:1px solid #ddd; background:#fff; font-size:14px; font-weight:600; color:#444; cursor:pointer; }
   .mainnav button[aria-current="page"] { background:var(--ink); border-color:var(--ink); color:#fff; }
   .greet { margin-top:22px; font-size:15px; color:#444; }
@@ -188,7 +190,7 @@
     <img src="https://cdn.shopify.com/s/files/1/1036/0101/files/sister-soul-logo-2026-bright-heart.png?v=1795437582" alt="Sister &amp; Soul" />
     <div class="mainnav" id="mainnav" role="navigation" aria-label="Main">
       <button data-area="production" aria-current="page">Production</button>
-      <button data-area="orders">Orders</button>
+      <a class="orderslink" href="shopify://admin/apps/s-s-production/ss-production/orders/" target="_top">Orders + deliveries</a>
       <button data-area="planner">Planner</button>
     </div>
   </div>
@@ -1171,7 +1173,6 @@ function greet() {
 }
 loadSettings();
 const SOON = {
-  orders: ['Orders', 'Order list, Waiting room and supplier order sheets will live here.'],
   planner: ['Planner', 'Flagged lines that need Mel, the full plan, and the Snoozed, Discontinued and Excluded lists will live here.'],
 };
 document.getElementById('mainnav').addEventListener('click', e => {
