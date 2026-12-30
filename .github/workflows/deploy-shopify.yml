@@ -2,6 +2,12 @@ name: Deploy app settings to Shopify
 
 on:
   workflow_dispatch:
+    inputs:
+      app:
+        description: Which app
+        type: choice
+        options: [production, orders]
+        default: production
 
 jobs:
   deploy:
@@ -14,4 +20,4 @@ jobs:
       - name: Deploy
         env:
           SHOPIFY_SERVICE_ACCOUNT_TOKEN: ${{ secrets.SHOPIFY_SERVICE_ACCOUNT_TOKEN }}
-        run: npx --yes @shopify/cli@latest app deploy --config shopify.app.toml --allow-updates --source-control-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA"
+        run: npx --yes @shopify/cli@latest app deploy --config ${{ inputs.app == 'orders' && 'shopify.app.orders.toml' || 'shopify.app.toml' }} --allow-updates --source-control-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA"

@@ -1,0 +1,22 @@
+# S&S Orders app settings. Deployed with the "Deploy app settings" GitHub Action (choose orders).
+client_id = "441212a2871a2dba3ca5352281aa1b0a"
+name = "S&S Orders"
+application_url = "https://justmelwoo1.github.io/ss-production/orders/"
+embedded = true
+
+[access_scopes]
+# Same access as S&S Production: products and sales are read only, it can only write its own order records.
+scopes = "read_products,write_metaobjects,read_reports"
+
+[access.admin]
+embedded_app_direct_api_access = true
+direct_api_mode = "online"
+
+[auth]
+redirect_urls = [ "https://justmelwoo1.github.io/ss-production/orders/" ]
+
+[webhooks]
+api_version = "2026-10"
+
+[network_access]
+allowed_sources = []
